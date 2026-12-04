@@ -304,6 +304,33 @@ export const ReportsView: React.FC = () => {
         </div>
       )}
 
+      {/* Cashier-recorded advances (admin oversight): who, when, how much */}
+      {(() => {
+        const cashierAdvs = db.advances.filter(a => a.recordedByRole === 'CASHIER');
+        if (cashierAdvs.length === 0) return null;
+        return (
+          <div className="bg-dark-900 border border-dark-800 rounded-3xl p-5 space-y-3">
+            <h3 className="text-sm font-black text-slate-100">
+              سلف سجّلها الكاشير ({cashierAdvs.length}) · إجمالي{' '}
+              <span className="font-mono text-amber-400">
+                {formatCurrency(cashierAdvs.reduce((s, a) => s + a.amount, 0))}
+              </span>
+            </h3>
+            <div className="space-y-1 text-[11px]">
+              {cashierAdvs.map(a => (
+                <div key={a.id} className="p-2 bg-dark-850 rounded-lg flex flex-wrap justify-between gap-2">
+                  <span className="text-slate-300">
+                    <span className="font-mono text-gold-400">{a.advanceNumber}</span> · {a.employeeName} · سجّلها{' '}
+                    {a.recordedByName || 'الكاشير'} · {formatDateTime(a.createdAt)}
+                  </span>
+                  <span className="font-mono font-bold text-amber-400">{formatCurrency(a.amount)}</span>
+                </div>
+              ))}
+            </div>
+          </div>
+        );
+      })()}
+
       {/* TAB 2: DETAILED DAILY FINANCIAL BREAKDOWN (يوم بيوم بالتاريخ) */}
       {mainTab === 'daily' && (
         <div className="space-y-6">

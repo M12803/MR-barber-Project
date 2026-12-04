@@ -3,6 +3,7 @@ import { useApp } from '../../context/AppContext';
 import { formatCurrency, getServicePrice, soundFx } from '../../lib/utils';
 import { checkoutInvoice } from '../../services/invoiceService';
 import { advanceService } from '../../services/advanceService';
+import { expenseService } from '../../services/expenseService';
 import { Button } from '../../components/ui/Button';
 import { Plus, Trash2, Receipt } from 'lucide-react';
 
@@ -49,6 +50,11 @@ export const CashierView: React.FC = () => {
   const [advReason, setAdvReason] = useState('');
   const [repay, setRepay] = useState<Record<string, string>>({});
   const [advMsg, setAdvMsg] = useState('');
+  const [expItem, setExpItem] = useState('');
+  const [expAmount, setExpAmount] = useState('');
+  const [expQty, setExpQty] = useState('');
+  const [expNotes, setExpNotes] = useState('');
+  const [expMsg, setExpMsg] = useState('');
 
   if (!currentUser || !canUse) return null;
 
@@ -156,6 +162,24 @@ export const CashierView: React.FC = () => {
     refreshDb();
   };
 
+  const recordExpense = (e: React.FormEvent) => {
+    e.preventDefault();
+    setExpMsg('');
+    try {
+      expenseService.recordExpense(currentUser, currentUser.displayName || '', expItem, Number(expAmount), expQty, undefined, expNotes);
+    } catch (err) {
+      alert((err as Error).message);
+      return;
+    }
+    soundFx.playCash();
+    setExpMsg(`تم تسجيل مصروف ${formatCurrency(Number(expAmount))} وخصمه من الدرج`);
+    setExpItem('');
+    setExpAmount('');
+    setExpQty('');
+    setExpNotes('');
+    refreshDb();
+  };
+
   return (
     <div className="flex-1 p-6 space-y-6 overflow-y-auto bg-dark-950">
       <div>
@@ -249,6 +273,18 @@ export const CashierView: React.FC = () => {
           ))
         )}
         {advMsg && <p className="text-emerald-400 font-bold">{advMsg}</p>}
+      </div>
+
+      <div className="bg-dark-900 border border-dark-800 rounded-3xl p-5 space-y-3 text-xs max-w-3xl">
+        <h3 className="text-sm font-black text-slate-100">مصروف من الدرج</h3>
+        <form onSubmit={recordExpense} className="flex flex-wrap items-center gap-2">
+          <input placeholder="اسم المصروف (شفرات، شاي...)" className={inputCls + ' flex-1 min-w-[140px]'} value={expItem} onChange={e => setExpItem(e.target.value)} />
+          <input type="number" min="0" step="any" placeholder="المبلغ" className={inputCls + ' w-24 font-mono'} value={expAmount} onChange={e => setExpAmount(e.target.value)} />
+          <input placeholder="الكمية (اختياري)" className={inputCls + ' w-24'} value={expQty} onChange={e => setExpQty(e.target.value)} />
+          <input placeholder="ملاحظات (اختياري)" className={inputCls + ' flex-1 min-w-[120px]'} value={expNotes} onChange={e => setExpNotes(e.target.value)} />
+          <Button type="submit" variant="gold" size="sm">تسجيل مصروف (يخرج من الدرج)</Button>
+        </form>
+        {expMsg && <p className="text-emerald-400 font-bold">{expMsg}</p>}
       </div>
     </div>
   );

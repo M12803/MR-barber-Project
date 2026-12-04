@@ -3,6 +3,7 @@ import { ShopExpense } from '../types';
 import { generateId, isToday } from '../lib/utils';
 import { maxSeq } from '../lib/seq';
 import { requireKnownActor, RoleActor } from '../lib/permissions';
+import { requireCashierRoleOpen, requireEmployeeEntryOpen } from './modeGuard';
 
 export const expenseService = {
   recordExpense(
@@ -15,6 +16,8 @@ export const expenseService = {
     notes?: string
   ): ShopExpense {
     requireKnownActor(actor);
+    requireCashierRoleOpen(actor);
+    requireEmployeeEntryOpen(actor);
     if (!Number.isFinite(amount) || amount === 0) throw new Error('مبلغ المصروف غير صحيح');
     if (!itemName.trim()) throw new Error('اسم المصروف مطلوب');
     const recordedByUserId = actor!.id || '';

@@ -291,7 +291,8 @@ export const EmployeeHome: React.FC = () => {
         </button>
         </>)}
 
-        {/* Button 3: Record Expense / Supplies */}
+        {/* Button 3: Record Expense / Supplies (cashier mode: the cashier records shop expenses) */}
+        {!cashierOn && (
         <button
           onClick={() => {
             soundFx.playClick();
@@ -311,6 +312,7 @@ export const EmployeeHome: React.FC = () => {
             شراء شفرات، كريمات، مناديل، شاي، أو أي مصاريف للمحل
           </p>
         </button>
+        )}
       </div>
 
       {/* 4. Tabbed History (تسجيلاتي اليوم + سلفي المسجلة + مستلزمات ومصاريف المحل) */}

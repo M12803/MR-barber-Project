@@ -41,6 +41,9 @@ export const advanceService = {
       remainingAmount: amount,
       createdAt: new Date().toISOString(),
       approvedAt: actor!.role === 'EMPLOYEE' ? undefined : new Date().toISOString(),
+      recordedByUserId: (actor as { id?: string }).id,
+      recordedByRole: actor!.role,
+      recordedByName: (actor as { displayName?: string }).displayName,
       repaymentHistory: [],
     };
 

@@ -72,6 +72,10 @@ export interface Advance {
   decisionNote?: string;
   /** When the advance cash left the drawer (approval day). Missing on older data: createdAt is used. */
   approvedAt?: string;
+  /** Who recorded the advance. Missing on older data. */
+  recordedByUserId?: string;
+  recordedByRole?: UserRole;
+  recordedByName?: string;
   repaymentHistory?: Array<{
     amount: number;
     date: string;
