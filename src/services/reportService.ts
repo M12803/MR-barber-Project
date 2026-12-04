@@ -1,7 +1,7 @@
 import * as XLSX from 'xlsx';
 import { dbStorage } from '../lib/db/storage';
 import type { Advance } from '../types';
-import { formatDateTime, isToday, localDateKey, localMonthKey } from '../lib/utils';
+import { formatDateTime, isToday, localDateKey, localMonthKey, countCustomers } from '../lib/utils';
 import { sumProductSales, sumProductPurchases } from './productService';
 
 export interface DashboardSummary {
@@ -65,6 +65,8 @@ type Period = 'today' | 'week' | 'month' | 'all';
 
 /** Only advances the admin approved (or the cashier/admin handed out) count as cash out of the drawer. */
 const isCounted = (a: Advance) => a.status !== 'PENDING';
+/** The day the advance cash left the drawer (approval day; older data without it keeps the request day). */
+const advDate = (a: Advance) => a.approvedAt || a.createdAt;
 
 /** Every repayment with the day the cash came back. Old data with a repaid total but no events stays on the advance's own date. */
 export function repaymentEvents(a: Advance): Array<{ date: string; amount: number }> {
@@ -86,9 +88,9 @@ export const reportService = {
 
     const todayOps = db.operations.filter(o => isToday(o.createdAt));
     const todayRevenue = todayOps.reduce((sum, o) => sum + o.amount, 0);
-    const todayClients = todayOps.length;
+    const todayClients = countCustomers(todayOps);
 
-    const todayAdvancesList = db.advances.filter(a => isCounted(a) && isToday(a.createdAt));
+    const todayAdvancesList = db.advances.filter(a => isCounted(a) && isToday(advDate(a)));
     const todayAdvances = todayAdvancesList.reduce((sum, a) => sum + a.amount, 0);
 
     const todayExpensesList = (db.expenses || []).filter(e => isToday(e.createdAt));
@@ -125,7 +127,7 @@ export const reportService = {
     const now = new Date();
     const filteredOps = db.operations.filter(op => inPeriod(op.createdAt, period, now));
 
-    const totalClients = filteredOps.length;
+    const totalClients = countCustomers(filteredOps);
     const totalRevenue = filteredOps.reduce((s, o) => s + o.amount, 0);
 
     // Service breakdown
@@ -145,7 +147,7 @@ export const reportService = {
       serviceCounts[v.label] = { count: cur.count + v.count, total: cur.total + v.total };
     });
 
-    const filteredAdvances = db.advances.filter(adv => isCounted(adv) && inPeriod(adv.createdAt, period, now));
+    const filteredAdvances = db.advances.filter(adv => isCounted(adv) && inPeriod(advDate(adv), period, now));
 
     const totalAdvancesTaken = filteredAdvances.reduce((s, a) => s + a.amount, 0);
     // repayments count on the day the cash came back, not on the day the advance was given
@@ -164,7 +166,7 @@ export const reportService = {
     // Employee ranking & performance
     const employeeRanking: EmployeeReportItem[] = db.employees.filter(e => e.jobRole !== 'CASHIER').map(emp => {
       const empOps = filteredOps.filter(o => o.employeeId === emp.id);
-      const clientsCount = empOps.length;
+      const clientsCount = countCustomers(empOps);
       const empRev = empOps.reduce((s, o) => s + o.amount, 0);
 
       const empAdvs = filteredAdvances.filter(a => a.employeeId === emp.id);
@@ -339,7 +341,7 @@ export const reportService = {
       if (o.createdAt) dateSet.add(localDateKey(o.createdAt));
     });
     db.advances.forEach(a => {
-      if (a.createdAt) dateSet.add(localDateKey(a.createdAt));
+      if (advDate(a)) dateSet.add(localDateKey(advDate(a)));
     });
     db.advances.filter(isCounted).forEach(a => repaymentEvents(a).forEach(r => { if (r.date) dateSet.add(localDateKey(r.date)); }));
     (db.expenses || []).forEach(e => {
@@ -371,11 +373,11 @@ export const reportService = {
       const dayName = isNaN(d.getTime()) ? '' : dayNamesArabic[d.getDay()];
 
       const ops = db.operations.filter(o => o.createdAt && localDateKey(o.createdAt) === dStr);
-      const advs = db.advances.filter(a => isCounted(a) && a.createdAt && localDateKey(a.createdAt) === dStr);
+      const advs = db.advances.filter(a => isCounted(a) && advDate(a) && localDateKey(advDate(a)) === dStr);
       const exps = (db.expenses || []).filter(e => e.createdAt && localDateKey(e.createdAt) === dStr);
 
       const revenue = ops.reduce((sum, o) => sum + o.amount, 0);
-      const clientsCount = ops.length;
+      const clientsCount = countCustomers(ops);
       const advancesTaken = advs.reduce((sum, a) => sum + a.amount, 0);
       const advancesRepaid = db.advances.filter(isCounted).reduce((t, a) => t + repaymentEvents(a).filter(r => r.date && localDateKey(r.date) === dStr).reduce((x, r) => x + r.amount, 0), 0);
       const expenses = exps.reduce((sum, e) => sum + e.amount, 0);
@@ -385,13 +387,16 @@ export const reportService = {
       const netDrawerCash = revenue - advancesTaken + advancesRepaid - expenses + productSales - productPurchases;
 
       // Group by employee for this date
-      const empMap: Record<string, { name: string; clientsCount: number; revenue: number }> = {};
+      const empMap: Record<string, { name: string; clientsCount: number; revenue: number; seen: Set<string> }> = {};
       ops.forEach(o => {
         const key = o.employeeId || `name:${o.employeeName}`;
         if (!empMap[key]) {
-          empMap[key] = { name: db.employees.find(e => e.id === o.employeeId)?.name || o.employeeName, clientsCount: 0, revenue: 0 };
+          empMap[key] = { name: db.employees.find(e => e.id === o.employeeId)?.name || o.employeeName, clientsCount: 0, revenue: 0, seen: new Set() };
         }
-        empMap[key].clientsCount += 1;
+        if (!empMap[key].seen.has(o.invoiceId || o.id)) {
+          empMap[key].seen.add(o.invoiceId || o.id);
+          empMap[key].clientsCount += 1;
+        }
         empMap[key].revenue += o.amount;
       });
 

@@ -18,6 +18,7 @@ export const advanceService = {
     requireCashierRoleOpen(actor);
     requireEmployeeEntryOpen(actor);
     // A barber asks for his own advance (waits for the admin). The admin or the cashier records one handed out from the drawer.
+    if (actor!.role === 'CASHIER' && actor!.employeeId === employeeId) throw new Error('لا يمكن للكاشير تسجيل سلفة لنفسه');
     if (actor!.role === 'EMPLOYEE' && actor!.employeeId !== employeeId) throw new Error('يمكنك طلب سلفة لنفسك فقط');
     if (!Number.isFinite(amount) || amount <= 0) throw new Error('مبلغ السلفة غير صحيح');
     const db = dbStorage.getDb();
@@ -39,6 +40,7 @@ export const advanceService = {
       repaidAmount: 0,
       remainingAmount: amount,
       createdAt: new Date().toISOString(),
+      approvedAt: actor!.role === 'EMPLOYEE' ? undefined : new Date().toISOString(),
       repaymentHistory: [],
     };
 
@@ -58,6 +60,7 @@ export const advanceService = {
       const adv = d.advances.find(a => a.id === id);
       if (adv) {
         adv.status = 'APPROVED';
+        adv.approvedAt = new Date().toISOString();
         adv.decisionNote = note;
       }
     });

@@ -1,3 +1,5 @@
+import { generateId } from '../lib/utils';
+import { maxSeq } from '../lib/seq';
 import { dbStorage } from '../lib/db/storage';
 import { Product, User } from '../types';
 import { buildServiceSale } from './operationService';
@@ -73,6 +75,15 @@ export function checkoutInvoice(
       moves.push(m);
       total += m.total;
     }
+  }
+
+  if (ops.length) {
+    const invId = generateId('inv');
+    const seq = maxSeq(db.operations.map(o => o.invoiceNumber)) + 1;
+    ops.forEach(o => {
+      o.invoiceId = invId;
+      o.invoiceNumber = `INV-${String(seq).padStart(4, '0')}`;
+    });
   }
 
   // Everything validated: one write.

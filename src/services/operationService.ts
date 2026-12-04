@@ -107,6 +107,8 @@ export const operationService = {
         'EDIT_OPERATION',
         `${op.operationNumber}: ${op.serviceName} ${op.amount} -> ${serviceName.trim()} ${amount}${adminNote ? ` (${adminNote})` : ''}`
       );
+      // a renamed sale no longer belongs to the listed service: reports then group it by its saved name
+      if (op.serviceName !== serviceName.trim()) op.serviceId = undefined;
       op.serviceName = serviceName.trim();
       op.amount = amount;
       op.isModifiedByAdmin = true;

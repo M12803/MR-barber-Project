@@ -37,7 +37,7 @@ export const SafetyView: React.FC = () => {
   };
 
   const restoreSnap = async (s: SnapshotMeta) => {
-    if (!window.confirm(`استعادة النسخة المحفوظة في ${formatDateTime(s.at)}؟ سيتم حفظ الوضع الحالي أولاً كنسخة قبل الاستعادة.`)) return;
+    if (!window.confirm(`استعادة النسخة المحفوظة في ${formatDateTime(s.at)}؟ تنبيه: كل شيء يرجع كما كان وقت النسخة، ويشمل الموظفين والحسابات ورموز الدخول (PIN) ووضع الكاشير. سيتم حفظ الوضع الحالي أولاً كنسخة قبل الاستعادة.`)) return;
     const r = await backupService.restore(currentUser, s.id);
     setMsg(r.message);
     refreshDb();

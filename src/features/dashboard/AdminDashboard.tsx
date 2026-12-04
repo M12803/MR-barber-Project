@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { useApp } from '../../context/AppContext';
-import { formatCurrency, formatDateTime, isToday } from '../../lib/utils';
+import { formatCurrency, formatDateTime, isToday, countCustomers } from '../../lib/utils';
 import { reportService } from '../../services/reportService';
 import { advanceService } from '../../services/advanceService';
 import { dbStorage } from '../../lib/db/storage';
@@ -340,7 +340,7 @@ export const AdminDashboard: React.FC = () => {
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
           {db.employees.filter(e => e.jobRole !== 'CASHIER').map(emp => {
             const empPeriodOps = getFilteredOpsForEmp(emp.id, empPeriod);
-            const clientsCount = empPeriodOps.length;
+            const clientsCount = countCustomers(empPeriodOps);
             const totalRevenue = empPeriodOps.reduce((sum, o) => sum + o.amount, 0);
 
             const empAdvs = db.advances.filter(a => a.employeeId === emp.id);

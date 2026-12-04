@@ -1,4 +1,5 @@
 import { adminService } from '../../services/adminService';
+import { countCustomers } from '../../lib/utils';
 import React, { useState } from 'react';
 import { useApp } from '../../context/AppContext';
 import { formatCurrency, generateId } from '../../lib/utils';
@@ -128,7 +129,7 @@ export const EmployeesView: React.FC = () => {
                 <div className="mt-4 pt-3 border-t border-dark-800 space-y-1.5 text-xs">
                   <div className="flex justify-between text-slate-400">
                     <span>إجمالي العملاء:</span>
-                    <span className="font-mono font-bold text-slate-200">{ops.length} عميل</span>
+                    <span className="font-mono font-bold text-slate-200">{countCustomers(ops)} عميل</span>
                   </div>
                   <div className="flex justify-between text-slate-400">
                     <span>إجمالي دخل الحلاقة:</span>

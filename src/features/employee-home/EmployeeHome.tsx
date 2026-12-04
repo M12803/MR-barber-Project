@@ -1,3 +1,4 @@
+import { countCustomers } from '../../lib/utils';
 import React, { useState } from 'react';
 import { useApp } from '../../context/AppContext';
 import { formatCurrency, formatDateTime, soundFx } from '../../lib/utils';
@@ -55,7 +56,7 @@ export const EmployeeHome: React.FC = () => {
 
   // Today's stats for this employee
   const todayOps = operationService.getTodayByEmployee(employeeId);
-  const todayClientsCount = todayOps.length;
+  const todayClientsCount = countCustomers(todayOps);
   const todayTotalRevenue = todayOps.reduce((sum, op) => sum + op.amount, 0);
 
   // Advances for this employee

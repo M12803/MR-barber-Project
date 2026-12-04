@@ -183,7 +183,7 @@ export const SettingsView: React.FC = () => {
     const reader = new FileReader();
     reader.onload = event => {
       const content = event.target?.result as string;
-      if (confirm('تنبيه: سيتم استبدال البيانات بالملف المحمل. هل تود المتابعة؟')) {
+      if (confirm('تنبيه: سيتم استبدال كل البيانات بالملف المحمل، ويشمل الموظفين والحسابات ورموز الدخول (PIN) ووضع الكاشير. يُحفظ الوضع الحالي أولاً كنسخة. هل تود المتابعة؟')) {
         let res: { success: boolean; message: string };
         try {
           res = backupService.restoreFromFile(currentUser, content);

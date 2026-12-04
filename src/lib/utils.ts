@@ -208,3 +208,8 @@ export function localDateKey(iso: string): string {
   return `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}`;
 }
 export const localMonthKey = (iso: string): string => localDateKey(iso).slice(0, 7);
+
+/** Customers served: lines of one invoice count once; older sales without an invoice count one each. */
+export function countCustomers(ops: Array<{ id: string; invoiceId?: string }>): number {
+  return new Set(ops.map(o => o.invoiceId || o.id)).size;
+}

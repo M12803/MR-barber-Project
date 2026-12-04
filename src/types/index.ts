@@ -38,6 +38,9 @@ export interface ServiceType {
 
 export interface CustomerOperation {
   id: string;
+  /** Lines of one cashier invoice share these; one invoice = one customer. Missing on older sales (each counts as one customer). */
+  invoiceId?: string;
+  invoiceNumber?: string;
   operationNumber: string; // e.g. OP-1001
   employeeId: string;
   employeeName: string;
@@ -67,6 +70,8 @@ export interface Advance {
   remainingAmount: number;
   createdAt: string;
   decisionNote?: string;
+  /** When the advance cash left the drawer (approval day). Missing on older data: createdAt is used. */
+  approvedAt?: string;
   repaymentHistory?: Array<{
     amount: number;
     date: string;

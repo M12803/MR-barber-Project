@@ -34,6 +34,8 @@ export const adminService = {
     requireAdmin(actor);
     if (!username.trim()) throw new Error('اسم المستخدم مطلوب');
     if (password.trim().length < 4) throw new Error('كلمة المرور يجب أن تكون 4 أحرف على الأقل');
+    const aid = (actor as any)?.id;
+    if (dbStorage.getDb().users.some(u => u.id !== aid && u.role !== 'ADMIN' && u.pinCode === password.trim())) throw new Error('هذا الرمز مستخدم لدى موظف آخر');
     dbStorage.updateDb(d => {
       const a = d.users.find(u => u.id === (actor as any)?.id && u.role === 'ADMIN') || d.users.find(u => u.role === 'ADMIN');
       if (!a) throw new Error('حساب الأدمن غير موجود');
@@ -48,6 +50,8 @@ export const adminService = {
     requireAdmin(actor);
     if (!input.name.trim()) throw new Error('يرجى إدخال اسم الموظف');
     const pin = input.pinCode.trim() || '1111';
+    const sameAs = (u: User) => u.pinCode === pin && !(input.id && u.employeeId === input.id);
+    if (dbStorage.getDb().users.some(sameAs)) throw new Error('رمز الدخول (PIN) مستخدم لدى شخص آخر، اختر رمزاً مختلفاً');
     if (input.id) {
       if (!dbStorage.getDb().employees.some(e => e.id === input.id)) throw new Error('الموظف غير موجود');
       dbStorage.updateDb(d => {
