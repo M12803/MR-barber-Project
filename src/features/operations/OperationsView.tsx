@@ -128,7 +128,11 @@ export const OperationsView: React.FC = () => {
 
   // Advances Actions
   const handleApproveAdvance = (id: string) => {
-    advanceService.approveAdvance(id, 'تمت الموافقة والمراجعة من الإدارة');
+    try {
+      advanceService.approveAdvance(id, 'تمت الموافقة والمراجعة من الإدارة');
+    } catch (err) {
+      alert((err as Error).message);
+    }
     refreshDb();
   };
 
@@ -138,7 +142,12 @@ export const OperationsView: React.FC = () => {
     const amt = Number(repayAmount);
     if (!amt || amt <= 0) return;
 
-    advanceService.recordRepayment(repayingAdv.id, amt, repayNote);
+    try {
+      advanceService.recordRepayment(repayingAdv.id, amt, repayNote);
+    } catch (err) {
+      alert((err as Error).message);
+      return;
+    }
     setRepayingAdv(null);
     refreshDb();
   };
@@ -599,8 +608,7 @@ export const OperationsView: React.FC = () => {
               </label>
               <input
                 type="number"
-                min="1"
-                max={repayingAdv.remainingAmount}
+                min="0.01" max={repayingAdv?.remainingAmount} step="any"
                 required
                 value={repayAmount}
                 onChange={e => setRepayAmount(e.target.value)}

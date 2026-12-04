@@ -37,6 +37,9 @@ export const advanceService = {
   },
 
   approveAdvance(id: string, note?: string): void {
+    const cur = dbStorage.getDb().advances.find(a => a.id === id);
+    if (!cur) throw new Error('السلفة غير موجودة');
+    if (cur.status !== 'PENDING') throw new Error('هذه السلفة تمت معالجتها بالفعل');
     dbStorage.updateDb(d => {
       const adv = d.advances.find(a => a.id === id);
       if (adv) {
@@ -47,6 +50,11 @@ export const advanceService = {
   },
 
   recordRepayment(id: string, repayAmount: number, note?: string): void {
+    const cur = dbStorage.getDb().advances.find(a => a.id === id);
+    if (!cur) throw new Error('السلفة غير موجودة');
+    if (cur.status !== 'APPROVED' && cur.status !== 'PARTIALLY_REPAID') throw new Error('السلفة غير معتمدة أو تم سدادها بالفعل');
+    if (!Number.isFinite(repayAmount) || repayAmount <= 0) throw new Error('مبلغ السداد غير صحيح');
+    if (repayAmount > cur.remainingAmount) throw new Error(`مبلغ السداد أكبر من المتبقي (${cur.remainingAmount})`);
     dbStorage.updateDb(d => {
       const adv = d.advances.find(a => a.id === id);
       if (!adv) return;

@@ -13,12 +13,13 @@ import { OperationsView } from '../features/operations/OperationsView';
 import { InventoryView } from '../features/inventory/InventoryView';
 import { CashierView } from '../features/pricing/CashierView';
 import { CASHIER_VIEWS } from '../lib/permissions';
+import { INITIAL_DATABASE } from '../lib/db/mockData';
 import { PricingView } from '../features/pricing/PricingView';
 import { ReportsView } from '../features/reports/ReportsView';
 import { SettingsView } from '../features/settings/SettingsView';
 
 export const AppContent: React.FC = () => {
-  const { currentUser, currentView } = useApp();
+  const { currentUser, currentView, setCurrentView } = useApp();
   const [isQuickSwitchOpen, setIsQuickSwitchOpen] = useState(false);
 
   if (!currentUser || currentView === 'login') {
@@ -66,6 +67,13 @@ export const AppContent: React.FC = () => {
       <div className="flex-1 flex overflow-hidden">
         <Sidebar />
         <main className="flex-1 flex flex-col overflow-hidden">
+          {currentUser.role === 'ADMIN' &&
+            currentUser.pinCode === INITIAL_DATABASE.users.find(u => u.role === 'ADMIN')?.pinCode && (
+              <div className="bg-amber-500/15 border-b border-amber-500/40 text-amber-300 text-xs font-bold px-5 py-2 flex items-center justify-between">
+                <span>تنبيه أمان: كلمة مرور الأدمن هي الكلمة الافتراضية. غيّرها الآن من الإعدادات.</span>
+                <button className="underline" onClick={() => setCurrentView('settings')}>فتح الإعدادات</button>
+              </div>
+            )}
           {renderCurrentView()}
         </main>
       </div>

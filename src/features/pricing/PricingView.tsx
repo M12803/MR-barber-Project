@@ -64,7 +64,7 @@ export const PricingView: React.FC = () => {
         </div>
         <div className="w-32">
           <label className="block text-xs text-slate-300 font-bold mb-1">السعر</label>
-          <input type="number" min="0" className={inputCls + ' w-full'} value={newPrice} onChange={e => setNewPrice(e.target.value)} />
+          <input type="number" min="0" step="any" className={inputCls + ' w-full'} value={newPrice} onChange={e => setNewPrice(e.target.value)} />
         </div>
         <Button type="submit" variant="gold" size="sm">
           <Plus className="w-4 h-4 ml-1" />

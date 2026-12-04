@@ -54,7 +54,7 @@ export const AdminDashboard: React.FC = () => {
       setResetError('يرجى إدخال كلمة مرور أو PIN الأدمن');
       return;
     }
-    if (resetPin.trim() !== (adminUser?.pinCode || 'Mr3770')) {
+    if (!adminUser || resetPin.trim() !== adminUser.pinCode) {
       setResetError('كلمة المرور غير صحيحة');
       return;
     }

@@ -160,13 +160,13 @@ export const CashierView: React.FC = () => {
               {l.kind === 'purchase' && l.itemId === NEW && (
                 <>
                   <input title="اسم المنتج الجديد" placeholder="اسم المنتج" className={inputCls + ' w-32'} value={l.newName || ''} onChange={e => setLine(i, { newName: e.target.value })} />
-                  <input type="number" min="0" title="سعر البيع" placeholder="سعر البيع" className={inputCls + ' w-24 font-mono'} value={l.newSale || ''} onChange={e => setLine(i, { newSale: e.target.value })} />
+                  <input type="number" min="0" step="any" title="سعر البيع" placeholder="سعر البيع" className={inputCls + ' w-24 font-mono'} value={l.newSale || ''} onChange={e => setLine(i, { newSale: e.target.value })} />
                 </>
               )}
               {l.kind !== 'service' && (
                 <input type="number" min="1" title="الكمية" className={inputCls + ' w-16 font-mono'} value={l.qty} onChange={e => setLine(i, { qty: e.target.value })} />
               )}
-              <input type="number" min="0" readOnly={!isAdmin && l.kind !== 'purchase'} title={l.kind === 'purchase' ? 'سعر الشراء للوحدة' : 'السعر'} className={inputCls + ' w-24 font-mono'} value={l.price} onChange={e => setLine(i, { price: e.target.value, edited: true })} />
+              <input type="number" min="0" step="any" readOnly={!isAdmin && l.kind !== 'purchase'} title={l.kind === 'purchase' ? 'سعر الشراء للوحدة' : 'السعر'} className={inputCls + ' w-24 font-mono'} value={l.price} onChange={e => setLine(i, { price: e.target.value, edited: true })} />
               <button type="button" onClick={() => setLines(ls => ls.filter((_, k) => k !== i))} className="text-red-400 px-1" title="حذف البند">
                 <Trash2 className="w-4 h-4" />
               </button>

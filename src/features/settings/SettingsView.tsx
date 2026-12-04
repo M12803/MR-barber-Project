@@ -64,7 +64,7 @@ export const SettingsView: React.FC = () => {
       setResetError('يرجى إدخال كلمة مرور أو PIN الأدمن للتأكيد');
       return;
     }
-    if (resetPinInput.trim() !== (adminUser?.pinCode || 'Mr3770')) {
+    if (!adminUser || resetPinInput.trim() !== adminUser.pinCode) {
       setResetError('كلمة مرور الأدمن غير صحيحة');
       return;
     }
@@ -462,7 +462,7 @@ export const SettingsView: React.FC = () => {
             <input
               type="number"
               min="0"
-              step="5"
+              step="any"
               required
               value={servicePrice}
               onChange={e => setServicePrice(e.target.value)}

@@ -124,6 +124,9 @@ export class StorageEngine {
         return bad(`بيانات تالفة في (${key})`);
       }
     }
+    if (parsed.users.some((u: any) => typeof u.pinCode !== 'string' || !u.pinCode.trim() || typeof u.displayName !== 'string' || !u.displayName.trim() || typeof u.username !== 'string' || !u.username.trim())) {
+      return bad('يوجد مستخدم بدون اسم أو بدون رمز دخول');
+    }
     if (!parsed.users.some((u: any) => u.role === 'ADMIN' && u.isActive !== false)) {
       return bad('لا يوجد حساب أدمن مفعل، لن يمكنك الدخول بعد الاستعادة');
     }
