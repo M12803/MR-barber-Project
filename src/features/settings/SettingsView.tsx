@@ -3,6 +3,7 @@ import { useApp } from '../../context/AppContext';
 import { dbStorage } from '../../lib/db/storage';
 import { generateId, formatCurrency } from '../../lib/utils';
 import { ServiceType } from '../../types';
+import { serviceService } from '../../services/serviceService';
 import { Button } from '../../components/ui/Button';
 import { Modal } from '../../components/ui/Modal';
 import {
@@ -21,7 +22,7 @@ import {
 } from 'lucide-react';
 
 export const SettingsView: React.FC = () => {
-  const { db, refreshDb } = useApp();
+  const { db, currentUser, refreshDb } = useApp();
 
   // Shop Info
   const [shopName, setShopName] = useState(db.settings.shopName);
@@ -136,23 +137,15 @@ export const SettingsView: React.FC = () => {
     if (!serviceName.trim()) return;
     const priceNum = Number(servicePrice) || 0;
 
-    if (editingService) {
-      dbStorage.updateDb(d => {
-        const s = d.services.find(x => x.id === editingService.id);
-        if (s) {
-          s.name = serviceName.trim();
-          s.defaultPrice = priceNum;
-        }
-      });
-    } else {
-      const newSrv: ServiceType = {
-        id: generateId('srv'),
-        name: serviceName.trim(),
-        defaultPrice: priceNum,
-      };
-      dbStorage.updateDb(d => {
-        d.services.push(newSrv);
-      });
+    try {
+      if (editingService) {
+        serviceService.update(currentUser, editingService.id, { name: serviceName, defaultPrice: priceNum });
+      } else {
+        serviceService.add(currentUser, serviceName, priceNum);
+      }
+    } catch (err) {
+      alert((err as Error).message);
+      return;
     }
 
     setIsServiceModalOpen(false);
@@ -161,9 +154,11 @@ export const SettingsView: React.FC = () => {
 
   const handleDeleteService = (id: string) => {
     if (confirm('هل تريد حذف هذه الخدمة من قائمة الحلاقة؟')) {
-      dbStorage.updateDb(d => {
-        d.services = d.services.filter(s => s.id !== id);
-      });
+      try {
+        serviceService.remove(currentUser, id);
+      } catch (err) {
+        alert((err as Error).message);
+      }
       refreshDb();
     }
   };

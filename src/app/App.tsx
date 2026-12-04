@@ -11,6 +11,8 @@ import { AdminDashboard } from '../features/dashboard/AdminDashboard';
 import { EmployeesView } from '../features/employees/EmployeesView';
 import { OperationsView } from '../features/operations/OperationsView';
 import { InventoryView } from '../features/inventory/InventoryView';
+import { CashierView } from '../features/pricing/CashierView';
+import { PricingView } from '../features/pricing/PricingView';
 import { ReportsView } from '../features/reports/ReportsView';
 import { SettingsView } from '../features/settings/SettingsView';
 
@@ -36,6 +38,10 @@ export const AppContent: React.FC = () => {
         return <EmployeesView />;
       case 'operations':
         return <OperationsView />;
+      case 'cashier':
+        return <CashierView />;
+      case 'pricing':
+        return <PricingView />;
       case 'inventory':
         return <InventoryView />;
       case 'reports':

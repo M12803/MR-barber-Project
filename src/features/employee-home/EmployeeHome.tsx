@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { useApp } from '../../context/AppContext';
 import { formatCurrency, formatDateTime, soundFx } from '../../lib/utils';
+import { getServicePrice } from '../../lib/utils';
 import { operationService } from '../../services/operationService';
 import { advanceService } from '../../services/advanceService';
 import { expenseService } from '../../services/expenseService';
@@ -66,7 +67,7 @@ export const EmployeeHome: React.FC = () => {
     setSelectedServiceId(srvId);
     const srv = db.services.find(s => s.id === srvId);
     if (srv) {
-      setServiceAmount(String(srv.defaultPrice));
+      setServiceAmount(String(getServicePrice(srv, employeeId)));
     }
   };
 
@@ -75,14 +76,24 @@ export const EmployeeHome: React.FC = () => {
     e.preventDefault();
     const srv = db.services.find(s => s.id === selectedServiceId);
     const serviceName = srv ? srv.name : 'حلاقة';
-    const amountNum = Number(serviceAmount);
+    const amountNum = srv ? getServicePrice(srv, employeeId) : Number(serviceAmount);
 
     if (!amountNum || amountNum <= 0) {
-      alert('يرجى تحديد المبلغ');
+      alert('هذه الخدمة بلا سعر. اطلب من الأدمن تحديد سعرها');
       return;
     }
 
-    operationService.addOperation(employeeId, serviceName, amountNum, clientNotes);
+    if (!srv) {
+      alert('اختر نوع الحلاقة');
+      return;
+    }
+    try {
+      // The price is set by the admin: it is taken from the list, never from this form.
+      operationService.addServiceSale(currentUser, employeeId, srv.id, clientNotes);
+    } catch (err) {
+      alert((err as Error).message);
+      return;
+    }
     soundFx.playSuccess();
     soundFx.playCash();
 
@@ -526,7 +537,7 @@ export const EmployeeHome: React.FC = () => {
               نوع الحلاقة:
             </label>
             <div className="grid grid-cols-2 gap-2">
-              {db.services.map(srv => {
+              {db.services.filter(x => x.isActive !== false).map(srv => {
                 const isSelected = selectedServiceId === srv.id;
                 return (
                   <button
@@ -541,7 +552,7 @@ export const EmployeeHome: React.FC = () => {
                   >
                     <span>{srv.name}</span>
                     <span className="font-mono text-xs opacity-70">
-                      {formatCurrency(srv.defaultPrice)}
+                      {formatCurrency(getServicePrice(srv, employeeId))}
                     </span>
                   </button>
                 );
@@ -551,7 +562,7 @@ export const EmployeeHome: React.FC = () => {
 
           <div>
             <label className="block text-slate-300 font-bold mb-1.5">
-              المبلغ اللي أخدته من العميل:
+              المبلغ (يحدده الأدمن):
             </label>
             <div className="relative">
               <input
@@ -559,9 +570,13 @@ export const EmployeeHome: React.FC = () => {
                 min="0"
                 step="5"
                 required
-                value={serviceAmount}
-                onChange={e => setServiceAmount(e.target.value)}
-                className="w-full bg-dark-800 border border-dark-700 rounded-2xl px-4 py-3 text-base font-bold font-mono text-gold-300 focus:outline-none focus:border-gold-500/60"
+                value={(() => {
+                  const sel = db.services.find(x => x.id === selectedServiceId);
+                  return sel ? getServicePrice(sel, employeeId) : serviceAmount;
+                })()}
+                readOnly
+                title="السعر يحدده الأدمن"
+                className="w-full cursor-not-allowed bg-dark-800 border border-dark-700 rounded-2xl px-4 py-3 text-base font-bold font-mono text-gold-300 focus:outline-none focus:border-gold-500/60"
               />
               <span className="absolute left-4 top-1/2 -translate-y-1/2 text-slate-400 font-semibold">
                 جنيه

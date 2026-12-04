@@ -28,6 +28,10 @@ export interface ServiceType {
   id: string;
   name: string;
   defaultPrice: number;
+  /** Hidden services stay in the admin list but are not shown to customers or offered in sales. */
+  isActive?: boolean;
+  /** Optional per-employee price override: employeeId -> price. Falls back to defaultPrice. */
+  employeePrices?: Record<string, number>;
 }
 
 export interface CustomerOperation {
@@ -39,6 +43,9 @@ export interface CustomerOperation {
   amount: number;
   notes?: string;
   createdAt: string; // ISO string
+  /** Price snapshot taken at the moment of sale; later price edits never touch it. */
+  serviceId?: string;
+  listPrice?: number; // the list price at sale time (amount equals it unless the admin overrode it)
   isModifiedByAdmin?: boolean;
   adminModificationNote?: string;
 }

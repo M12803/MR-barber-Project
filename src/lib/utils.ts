@@ -190,3 +190,12 @@ class SoundFxService {
 }
 
 export const soundFx = new SoundFxService();
+
+/** Price of a service for an employee: the per-employee override if set, otherwise the base price. */
+export function getServicePrice(
+  service: { defaultPrice: number; employeePrices?: Record<string, number> },
+  employeeId?: string
+): number {
+  const o = employeeId ? service.employeePrices?.[employeeId] : undefined;
+  return typeof o === 'number' && o >= 0 ? o : service.defaultPrice;
+}

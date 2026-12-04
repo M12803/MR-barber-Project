@@ -1,8 +1,43 @@
 import { dbStorage } from '../lib/db/storage';
-import { CustomerOperation } from '../types';
-import { generateId, isToday } from '../lib/utils';
+import { CustomerOperation, User } from '../types';
+import { generateId, isToday, getServicePrice } from '../lib/utils';
 
 export const operationService = {
+  /**
+   * Record a sale of a LISTED service. The price comes from the list (the employee's own price if
+   * the admin set one, otherwise the base price) and is copied into the record as a snapshot.
+   * Only an admin may pass a different amount; for anyone else a custom amount is rejected here.
+   */
+  addServiceSale(
+    actor: Pick<User, 'role'> | null | undefined,
+    employeeId: string,
+    serviceId: string,
+    notes?: string,
+    amountOverride?: number
+  ): CustomerOperation {
+    if (!actor) throw new Error('غير مسموح');
+    const db = dbStorage.getDb();
+    const service = db.services.find(s => s.id === serviceId);
+    if (!service || service.isActive === false) throw new Error('الخدمة غير متاحة');
+    const listPrice = getServicePrice(service, employeeId);
+    let amount = listPrice;
+    if (amountOverride !== undefined && amountOverride !== listPrice) {
+      if (actor.role !== 'ADMIN') throw new Error('السعر يحدده الأدمن فقط');
+      if (!Number.isFinite(amountOverride) || amountOverride <= 0) throw new Error('السعر غير صحيح');
+      amount = amountOverride;
+    }
+    if (!(amount > 0)) throw new Error('سعر الخدمة غير محدد');
+    const op = this.addOperation(employeeId, service.name, amount, notes);
+    dbStorage.updateDb(d => {
+      const o = d.operations.find(x => x.id === op.id);
+      if (o) {
+        o.serviceId = service.id;
+        o.listPrice = listPrice;
+      }
+    });
+    return { ...op, serviceId: service.id, listPrice };
+  },
+
   addOperation(
     employeeId: string,
     serviceName: string,
