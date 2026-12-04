@@ -62,7 +62,12 @@ export const EmployeeHome: React.FC = () => {
   // Advances for this employee
   const myAdvances = advanceService.getByEmployee(employeeId);
   const totalAdvancesTaken = myAdvances.reduce((sum, a) => sum + a.amount, 0);
-  const remainingAdvancesDebt = myAdvances.reduce((sum, a) => sum + a.remainingAmount, 0);
+  const remainingAdvancesDebt = myAdvances
+    .filter(a => a.status !== 'PENDING')
+    .reduce((sum, a) => sum + a.remainingAmount, 0);
+  const pendingAdvancesTotal = myAdvances
+    .filter(a => a.status === 'PENDING')
+    .reduce((sum, a) => sum + a.amount, 0);
 
   // Handle service change to auto-fill default price
   const handleServiceChange = (srvId: string) => {
@@ -189,6 +194,11 @@ export const EmployeeHome: React.FC = () => {
               <span className="text-sm font-bold text-amber-400 font-mono">
                 {formatCurrency(remainingAdvancesDebt)}
               </span>
+              {pendingAdvancesTotal > 0 && (
+                <span className="text-[11px] text-slate-400 block">
+                  بالإضافة إلى طلبات سلف قيد الموافقة: {formatCurrency(pendingAdvancesTotal)} (لا تُخصم حتى يوافق المدير)
+                </span>
+              )}
             </div>
           </div>
         )}

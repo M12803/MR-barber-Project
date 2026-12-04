@@ -250,7 +250,7 @@ export const LoginView: React.FC = () => {
                         {user.displayName}
                       </span>
                       <span className="text-[10px] text-slate-400">
-                        {isAdmin ? 'المدير العام' : 'حلاق'}
+                        {isAdmin ? 'المدير العام' : user.role === 'CASHIER' ? 'كاشير' : 'حلاق'}
                       </span>
                     </div>
                     {isAdmin ? (
