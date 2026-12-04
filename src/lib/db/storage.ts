@@ -2,6 +2,7 @@ import { DatabaseSchema } from '../../types';
 import { INITIAL_DATABASE } from './mockData';
 
 const DB_STORAGE_KEY = 'MR_BARBERS_SIMPLE_DB_V3';
+const CORRUPT_KEY = 'MR_BARBERS_CORRUPT_BACKUP';
 
 export class StorageEngine {
   private static instance: StorageEngine;
@@ -39,18 +40,44 @@ export class StorageEngine {
           }
           if (!Array.isArray(parsed.products)) parsed.products = [];
           if (!Array.isArray(parsed.stockMovements)) parsed.stockMovements = [];
+          if (!Array.isArray(parsed.trash)) parsed.trash = [];
+          if (!Array.isArray(parsed.auditLog)) parsed.auditLog = [];
+          if (!Array.isArray(parsed.services)) parsed.services = JSON.parse(JSON.stringify(INITIAL_DATABASE.services));
           this.memoryDb = parsed;
           return;
         }
       }
+      // Stored value exists but is not a usable database: keep the raw text, do NOT overwrite it.
+      if (stored) this.quarantineCorrupt(stored);
     } catch (e) {
-      console.error('Failed to parse stored DB, resetting to defaults:', e);
+      console.error('Stored DB unreadable:', e);
+      try {
+        const raw = localStorage.getItem(DB_STORAGE_KEY);
+        if (raw) this.quarantineCorrupt(raw);
+      } catch {
+        /* ignore */
+      }
     }
 
     // Default init — fresh data with correct credentials and shiftLogs
     this.memoryDb = JSON.parse(JSON.stringify(INITIAL_DATABASE));
-    this.persist();
+    if (!this.wasCorrupt) this.persist();
   }
+
+  /** True when the main key was unreadable at startup (the raw text was kept in CORRUPT_KEY). */
+  public wasCorrupt = false;
+
+  private quarantineCorrupt(raw: string): void {
+    this.wasCorrupt = true;
+    try {
+      localStorage.setItem(CORRUPT_KEY, raw);
+    } catch {
+      /* ignore */
+    }
+  }
+
+  /** Called after every write and before destructive actions; the backup service sets it. */
+  public snapshotHook: ((reason: 'auto' | 'pre-reset' | 'pre-restore', json: string) => void) | null = null;
 
   public getDb(): DatabaseSchema {
     if (!this.memoryDb) {
@@ -66,6 +93,7 @@ export class StorageEngine {
     updater(this.memoryDb!);
     this.persist();
     this.notifyListeners();
+    this.snapshotHook?.('auto', JSON.stringify(this.memoryDb));
     return this.memoryDb!;
   }
 
@@ -144,6 +172,8 @@ export class StorageEngine {
     db.expenses = parsed.expenses || [];
     db.products = parsed.products || [];
     db.stockMovements = parsed.stockMovements || [];
+    db.trash = Array.isArray(parsed.trash) ? parsed.trash : [];
+    db.auditLog = Array.isArray(parsed.auditLog) ? parsed.auditLog : [];
     delete (db as any).exportedAt;
     return { db };
   }
@@ -157,6 +187,7 @@ export class StorageEngine {
     }
     const checked = this.validateBackup(parsed);
     if (!checked.db) return { success: false, message: checked.error! };
+    this.snapshotHook?.('pre-restore', JSON.stringify(this.getDb()));
     this.memoryDb = checked.db;
     this.persist();
     this.notifyListeners();
@@ -164,6 +195,7 @@ export class StorageEngine {
   }
 
   public resetToFactory(): void {
+    this.snapshotHook?.('pre-reset', JSON.stringify(this.getDb()));
     this.memoryDb = JSON.parse(JSON.stringify(INITIAL_DATABASE));
     this.persist();
     this.notifyListeners();
@@ -178,6 +210,7 @@ export class StorageEngine {
     if (!this.memoryDb) {
       this.init();
     }
+    this.snapshotHook?.('pre-reset', JSON.stringify(this.memoryDb));
     const current = this.memoryDb!;
     current.operations = [];
     current.advances = [];
@@ -185,6 +218,7 @@ export class StorageEngine {
     current.shiftLogs = [];
     current.products = [];
     current.stockMovements = [];
+    current.trash = current.trash || [];
     this.persist();
     this.notifyListeners();
   }

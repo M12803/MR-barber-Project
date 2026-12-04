@@ -1,6 +1,7 @@
 import { dbStorage } from '../lib/db/storage';
 import { DatabaseSchema, Product, StockMovement, StockMovementType, UserRole } from '../types';
 import { generateId, isToday } from '../lib/utils';
+import { writeAudit } from './trashService';
 import { requireAdmin, requireCashierDesk } from '../lib/permissions';
 
 interface Actor {
@@ -241,7 +242,7 @@ export const productService = {
    * Admin-only correction. Never deletes: marks the row voided, reverses its stock effect and
    * removes its cash effect from the drawer. A voided purchase is refused if the stock was already sold.
    */
-  voidMovement(role: { role?: UserRole } | null | undefined, id: string, note?: string): void {
+  voidMovement(role: { role?: UserRole; id?: string; displayName?: string } | null | undefined, id: string, note?: string): void {
     requireAdmin(role);
     const db = dbStorage.getDb();
     const m = db.stockMovements.find(x => x.id === id);
@@ -259,6 +260,27 @@ export const productService = {
       mv.isVoided = true;
       mv.voidedAt = new Date().toISOString();
       mv.voidNote = note?.trim() || 'إلغاء بواسطة الأدمن';
+      writeAudit(d, { role: role!.role!, id: role?.id, displayName: role?.displayName }, 'VOID_STOCK', `${mv.movementNumber} ${mv.productName} x${mv.quantity}`);
+    });
+  },
+
+  /** Admin-only: undo a void. Re-applies the stock effect (refused if a sale would make stock negative). */
+  restoreMovement(role: { role?: UserRole; id?: string; displayName?: string } | null | undefined, id: string): void {
+    requireAdmin(role);
+    const db = dbStorage.getDb();
+    const m = db.stockMovements.find(x => x.id === id);
+    if (!m || !m.isVoided) throw new Error('الحركة غير ملغاة');
+    const product = db.products.find(p => p.id === m.productId);
+    if (!product) throw new Error('المنتج غير موجود');
+    if (product.stock + m.signedQuantity < 0) throw new Error('المخزون الحالي لا يكفي لاسترجاع هذه الحركة');
+    dbStorage.updateDb(d => {
+      const mv = d.stockMovements.find(x => x.id === id)!;
+      const p = d.products.find(x => x.id === mv.productId)!;
+      p.stock += mv.signedQuantity;
+      mv.isVoided = false;
+      mv.voidedAt = undefined;
+      mv.voidNote = undefined;
+      writeAudit(d, { role: role!.role!, id: role?.id, displayName: role?.displayName }, 'RESTORE_STOCK', `${mv.movementNumber} ${mv.productName} x${mv.quantity}`);
     });
   },
 };

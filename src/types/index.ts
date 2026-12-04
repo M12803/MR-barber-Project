@@ -136,6 +136,28 @@ export interface StockMovement {
   voidNote?: string;
 }
 
+/** Nothing is ever hard-deleted: a "deleted" record moves here with who/when, and can be restored. */
+export type TrashKind = 'operation' | 'advance' | 'expense' | 'service';
+export interface TrashItem {
+  id: string;
+  kind: TrashKind;
+  label: string; // human readable summary
+  record: any; // the original record, untouched
+  voidedAt: string;
+  voidedByUserId: string;
+  voidedByName: string;
+  note?: string;
+}
+
+export interface AuditEntry {
+  id: string;
+  at: string;
+  byUserId: string;
+  byName: string;
+  action: 'VOID' | 'RESTORE' | 'VOID_STOCK' | 'RESTORE_STOCK' | 'RESTORE_BACKUP' | 'RESET';
+  label: string;
+}
+
 export interface DatabaseSchema {
   version: number;
   settings: ShopSettings;
@@ -152,4 +174,8 @@ export interface DatabaseSchema {
   products: Product[];
   /** Sales / purchases / adjustments ledger */
   stockMovements: StockMovement[];
+  /** Removed-but-kept records (restorable) */
+  trash: TrashItem[];
+  /** Who voided / restored what, and when */
+  auditLog: AuditEntry[];
 }

@@ -1,5 +1,6 @@
 import { dbStorage } from '../lib/db/storage';
 import { Advance, AdvanceStatus } from '../types';
+import { maxSeq } from '../lib/seq';
 import { generateId } from '../lib/utils';
 
 export const advanceService = {
@@ -12,7 +13,7 @@ export const advanceService = {
     const employee = db.employees.find(e => e.id === employeeId);
     if (!employee) throw new Error('الموظف غير موجود');
 
-    const nextSeq = db.advances.length + 1;
+    const nextSeq = maxSeq([...db.advances.map(a => a.advanceNumber), ...db.trash.filter(t => t.kind === 'advance').map(t => t.record.advanceNumber)]) + 1;
     const advanceNumber = `ADV-${String(nextSeq).padStart(2, '0')}`;
 
     const newAdvance: Advance = {
@@ -83,9 +84,4 @@ export const advanceService = {
     return dbStorage.getDb().advances.filter(a => a.employeeId === employeeId);
   },
 
-  deleteByAdmin(id: string): void {
-    dbStorage.updateDb(d => {
-      d.advances = d.advances.filter(a => a.id !== id);
-    });
-  },
 };

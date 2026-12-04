@@ -1,5 +1,6 @@
 import { dbStorage } from '../lib/db/storage';
 import { CustomerOperation, DatabaseSchema, User } from '../types';
+import { maxSeq } from '../lib/seq';
 import { generateId, isToday, getServicePrice } from '../lib/utils';
 
 type Actor = (Pick<User, 'role'> & Partial<Pick<User, 'employeeId' | 'displayName'>>) | null | undefined;
@@ -38,7 +39,7 @@ export function buildServiceSale(
   if (!(amount > 0)) throw new Error('سعر الخدمة غير محدد');
   return {
     id: generateId('op'),
-    operationNumber: `OP-${db.operations.length + index + 1001}`,
+    operationNumber: `OP-${Math.max(1000, maxSeq([...db.operations.map(o => o.operationNumber), ...db.trash.filter(t => t.kind === 'operation').map(t => t.record.operationNumber)])) + index + 1}`,
     employeeId: employee.id,
     employeeName: employee.name,
     serviceName: service.name,
@@ -98,9 +99,4 @@ export const operationService = {
     });
   },
 
-  deleteOperationByAdmin(id: string): void {
-    dbStorage.updateDb(d => {
-      d.operations = d.operations.filter(o => o.id !== id);
-    });
-  },
 };

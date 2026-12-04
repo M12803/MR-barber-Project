@@ -3,6 +3,7 @@ import { useApp } from '../../context/AppContext';
 import { dbStorage } from '../../lib/db/storage';
 import { generateId, formatCurrency } from '../../lib/utils';
 import { ServiceType } from '../../types';
+import { backupService } from '../../services/backupService';
 import { serviceService } from '../../services/serviceService';
 import { Button } from '../../components/ui/Button';
 import { Modal } from '../../components/ui/Modal';
@@ -182,7 +183,12 @@ export const SettingsView: React.FC = () => {
     reader.onload = event => {
       const content = event.target?.result as string;
       if (confirm('تنبيه: سيتم استبدال البيانات بالملف المحمل. هل تود المتابعة؟')) {
-        const res = dbStorage.restoreBackup(content);
+        let res: { success: boolean; message: string };
+        try {
+          res = backupService.restoreFromFile(currentUser, content);
+        } catch (err) {
+          res = { success: false, message: (err as Error).message };
+        }
         if (res.success) {
           alert('تم استعادة البيانات بنجاح!');
           refreshDb();

@@ -3,6 +3,7 @@ import { useApp } from '../../context/AppContext';
 import { formatCurrency, formatDateTime } from '../../lib/utils';
 import { operationService } from '../../services/operationService';
 import { advanceService } from '../../services/advanceService';
+import { trashService } from '../../services/trashService';
 import { expenseService } from '../../services/expenseService';
 import { CustomerOperation, Advance, ShopExpense } from '../../types';
 import { Button } from '../../components/ui/Button';
@@ -21,7 +22,7 @@ import {
 } from 'lucide-react';
 
 export const OperationsView: React.FC = () => {
-  const { db, refreshDb } = useApp();
+  const { db, currentUser, refreshDb } = useApp();
 
   const [activeTab, setActiveTab] = useState<'operations' | 'advances' | 'expenses'>('operations');
   const [filterEmployee, setFilterEmployee] = useState('all');
@@ -120,8 +121,8 @@ export const OperationsView: React.FC = () => {
   };
 
   const handleDeleteOp = (id: string) => {
-    if (confirm('هل أنت متأكد من رغبتك في حذف هذا التسجيل؟')) {
-      operationService.deleteOperationByAdmin(id);
+    if (confirm('نقل هذا التسجيل إلى سلة المحذوفات؟ لن يُحذف نهائياً ويمكن استرجاعه من (الأمان والنسخ الاحتياطي).')) {
+      trashService.void(currentUser, 'operation', id);
       refreshDb();
     }
   };
@@ -153,8 +154,8 @@ export const OperationsView: React.FC = () => {
   };
 
   const handleDeleteExpense = (id: string) => {
-    if (confirm('هل أنت متأكد من رغبتك في حذف هذا المصروف؟')) {
-      expenseService.deleteByAdmin(id);
+    if (confirm('نقل هذا المصروف إلى سلة المحذوفات؟ لن يُحذف نهائياً ويمكن استرجاعه.')) {
+      trashService.void(currentUser, 'expense', id);
       refreshDb();
     }
   };

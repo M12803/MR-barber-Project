@@ -1,6 +1,7 @@
 import { dbStorage } from '../lib/db/storage';
 import { ShopExpense } from '../types';
 import { generateId, isToday } from '../lib/utils';
+import { maxSeq } from '../lib/seq';
 
 export const expenseService = {
   recordExpense(
@@ -20,7 +21,7 @@ export const expenseService = {
     }
 
     const currentExpenses = dbStorage.getDb().expenses || [];
-    const nextSeq = currentExpenses.length + 1;
+    const nextSeq = maxSeq([...currentExpenses.map(e => e.expenseNumber), ...(dbStorage.getDb().trash || []).filter(t => t.kind === 'expense').map(t => t.record.expenseNumber)]) + 1;
     const expenseNumber = `EXP-${String(nextSeq).padStart(2, '0')}`;
 
     const newExpense: ShopExpense = {
@@ -54,11 +55,4 @@ export const expenseService = {
     return (db.expenses || []).filter(e => isToday(e.createdAt));
   },
 
-  deleteByAdmin(id: string): void {
-    dbStorage.updateDb(d => {
-      if (Array.isArray(d.expenses)) {
-        d.expenses = d.expenses.filter(e => e.id !== id);
-      }
-    });
-  },
 };

@@ -181,4 +181,6 @@ export const INITIAL_DATABASE: DatabaseSchema = {
   ],
   products: [],
   stockMovements: [],
+  trash: [],
+  auditLog: [],
 };

@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { useApp } from '../context/AppContext';
 import { Header } from '../components/layout/Header';
 import { Sidebar } from '../components/layout/Sidebar';
@@ -14,6 +14,8 @@ import { InventoryView } from '../features/inventory/InventoryView';
 import { CashierView } from '../features/pricing/CashierView';
 import { CASHIER_VIEWS } from '../lib/permissions';
 import { INITIAL_DATABASE } from '../lib/db/mockData';
+import { SafetyView } from '../features/safety/SafetyView';
+import { backupService } from '../services/backupService';
 import { PricingView } from '../features/pricing/PricingView';
 import { ReportsView } from '../features/reports/ReportsView';
 import { SettingsView } from '../features/settings/SettingsView';
@@ -21,6 +23,15 @@ import { SettingsView } from '../features/settings/SettingsView';
 export const AppContent: React.FC = () => {
   const { currentUser, currentView, setCurrentView } = useApp();
   const [isQuickSwitchOpen, setIsQuickSwitchOpen] = useState(false);
+  const [recoveryMsg, setRecoveryMsg] = useState('');
+
+  // Automatic snapshots start with the app; if the main data was unreadable, restore the newest good snapshot.
+  useEffect(() => {
+    backupService.start();
+    backupService.recoverIfCorrupt().then(r => {
+      if (r.message) setRecoveryMsg(r.message);
+    });
+  }, []);
 
   if (!currentUser || currentView === 'login') {
     return <LoginView />;
@@ -47,6 +58,8 @@ export const AppContent: React.FC = () => {
         return <OperationsView />;
       case 'cashier':
         return <CashierView />;
+      case 'safety':
+        return <SafetyView />;
       case 'pricing':
         return <PricingView />;
       case 'inventory':
@@ -74,6 +87,15 @@ export const AppContent: React.FC = () => {
                 <button className="underline" onClick={() => setCurrentView('settings')}>فتح الإعدادات</button>
               </div>
             )}
+          {recoveryMsg && (
+            <div className="bg-red-500/15 border-b border-red-500/40 text-red-300 text-xs font-bold px-5 py-2">{recoveryMsg}</div>
+          )}
+          {currentUser.role === 'ADMIN' && backupService.needsFileCopy() && (
+            <div className="bg-sky-500/10 border-b border-sky-500/30 text-sky-300 text-xs font-bold px-5 py-2 flex items-center justify-between">
+              <span>لا توجد نسخة ملف محمّلة خلال آخر 24 ساعة. حمّل نسخة وخزّنها خارج الجهاز.</span>
+              <button className="underline" onClick={() => setCurrentView('safety')}>فتح الأمان والنسخ</button>
+            </div>
+          )}
           {renderCurrentView()}
         </main>
       </div>

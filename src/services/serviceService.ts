@@ -2,6 +2,7 @@ import { dbStorage } from '../lib/db/storage';
 import { ServiceType, User } from '../types';
 import { generateId } from '../lib/utils';
 import { requireAdmin } from '../lib/permissions';
+import { trashService } from './trashService';
 
 type Actor = Pick<User, 'role'> | null | undefined;
 
@@ -49,9 +50,7 @@ export const serviceService = {
   },
 
   remove(actor: Actor, id: string): void {
-    requireAdmin(actor);
-    dbStorage.updateDb(d => {
-      d.services = d.services.filter(s => s.id !== id);
-    });
+    // Never a hard delete: the service moves to the trash (restorable) with who/when.
+    trashService.void(actor as any, 'service', id);
   },
 };

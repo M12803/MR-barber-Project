@@ -11,6 +11,7 @@ import {
   Package,
   Tag,
   Calculator,
+  ShieldCheck,
 } from 'lucide-react';
 import { cn } from '../../lib/utils';
 
@@ -30,6 +31,7 @@ export const Sidebar: React.FC = () => {
     { id: 'pricing', label: 'الخدمات والأسعار', icon: Tag, badge: undefined },
     { id: 'inventory', label: 'المخزن والمنتجات', icon: Package, badge: undefined },
     { id: 'reports', label: 'التقارير والإحصائيات', icon: FileSpreadsheet, badge: undefined },
+    { id: 'safety', label: 'الأمان والنسخ الاحتياطي', icon: ShieldCheck, badge: undefined },
     { id: 'settings', label: 'الإعدادات والخدمات', icon: Settings, badge: undefined },
   ];
 
