@@ -24,7 +24,7 @@ import { ReportsView } from '../features/reports/ReportsView';
 import { SettingsView } from '../features/settings/SettingsView';
 
 export const AppContent: React.FC = () => {
-  const { currentUser, currentView, setCurrentView } = useApp();
+  const { currentUser, currentView, setCurrentView, db } = useApp();
   const [isQuickSwitchOpen, setIsQuickSwitchOpen] = useState(false);
   const [recoveryMsg, setRecoveryMsg] = useState('');
   // 'checking' while we try to restore unreadable data; 'blocked' when the admin must choose how to recover
@@ -68,6 +68,7 @@ export const AppContent: React.FC = () => {
 
     // Cashier: only the cashier desk and inventory buy/sell
     if (currentUser.role === 'CASHIER') {
+      if (db.settings.cashierMode !== true) return <LoginView />; // cashier mode is OFF: the cashier is closed
       return currentView === 'inventory' && CASHIER_VIEWS.includes(currentView) ? <InventoryView /> : <CashierView />;
     }
 
@@ -82,7 +83,7 @@ export const AppContent: React.FC = () => {
       case 'operations':
         return <OperationsView />;
       case 'cashier':
-        return <CashierView />;
+        return db.settings.cashierMode === true ? <CashierView /> : <AdminDashboard />;
       case 'safety':
         return <SafetyView />;
       case 'pricing':

@@ -60,6 +60,9 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
     if (!user.isActive) {
       return { success: false, error: 'هذا الحساب معطل حالياً' };
     }
+    if (user.role === 'CASHIER' && currentDb.settings.cashierMode !== true) {
+      return { success: false, error: 'وضع الكاشير مغلق حالياً. الأدمن يفتحه من الإعدادات.' };
+    }
     if (!isValidRole(user.role)) {
       return { success: false, error: 'نوع الحساب غير معروف، تواصل مع الأدمن' };
     }
@@ -91,12 +94,15 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
       if (!target || !target.isActive || !isValidRole(target.role)) {
         return { success: false, error: 'هذا الحساب غير متوفر أو معطل حالياً' };
       }
+      if (target.role === 'CASHIER' && currentDb.settings.cashierMode !== true) {
+        return { success: false, error: 'وضع الكاشير مغلق حالياً' };
+      }
       if (target.pinCode !== cleanPin) {
         return { success: false, error: `رمز الدخول (PIN) غير صحيح لحساب (${target.displayName})` };
       }
       user = target;
     } else {
-      user = currentDb.users.find(u => u.pinCode === cleanPin && u.isActive && isValidRole(u.role));
+      user = currentDb.users.find(u => u.pinCode === cleanPin && u.isActive && isValidRole(u.role) && (u.role !== 'CASHIER' || currentDb.settings.cashierMode === true));
       if (!user) {
         return { success: false, error: 'رمز الدخول (PIN) غير مسجل' };
       }

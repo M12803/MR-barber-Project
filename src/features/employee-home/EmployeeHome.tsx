@@ -23,6 +23,7 @@ import {
 
 export const EmployeeHome: React.FC = () => {
   const { currentUser, db, refreshDb } = useApp();
+  const cashierOn = db.settings.cashierMode === true;
 
   // Modals state
   const [isNewClientOpen, setIsNewClientOpen] = useState(false);
@@ -232,6 +233,10 @@ export const EmployeeHome: React.FC = () => {
 
       {/* 3. The Three Main Action Buttons */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+        {cashierOn && (
+          <div className="sm:col-span-2 p-5 rounded-3xl bg-dark-900 border border-gold-500/30 text-sm text-slate-300 font-bold">وضع الكاشير مفعّل: الكاشير هو من يسجل الخدمات والسلف باسمك. تابع أرباحك وسلفك من هنا.</div>
+        )}
+        {!cashierOn && (<>
         {/* Button 1: Record New Client */}
         <button
           onClick={() => {
@@ -273,6 +278,7 @@ export const EmployeeHome: React.FC = () => {
             سجل المبلغ اللي أخدته من درج المحل لحفظ الحسابات
           </p>
         </button>
+        </>)}
 
         {/* Button 3: Record Expense / Supplies */}
         <button

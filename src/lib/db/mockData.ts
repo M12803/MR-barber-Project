@@ -7,6 +7,7 @@ export const INITIAL_DATABASE: DatabaseSchema = {
     shopSubtitle: 'MR BARBERS - CUT • STYLE • CONFIDENCE',
     phone: '01000000000',
     currency: 'جنيه',
+    cashierMode: false,
   },
   users: [
     {

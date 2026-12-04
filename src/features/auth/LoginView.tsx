@@ -57,7 +57,7 @@ export const LoginView: React.FC = () => {
       // Strictly verify with selected user's username
       const res = login(selectedUser.username, pin.trim());
       if (!res.success) {
-        setError(`رمز الدخول غير صحيح لحساب (${selectedUser.displayName})`);
+        setError(res.error && /مغلق|معطل|غير معروف/.test(res.error) ? res.error : `رمز الدخول غير صحيح لحساب (${selectedUser.displayName})`);
         setPin('');
       }
       setIsLoading(false);

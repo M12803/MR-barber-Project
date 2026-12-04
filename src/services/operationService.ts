@@ -3,6 +3,7 @@ import { CustomerOperation, DatabaseSchema, User } from '../types';
 import { maxSeq } from '../lib/seq';
 import { generateId, isToday, getServicePrice } from '../lib/utils';
 import { requireAdmin } from '../lib/permissions';
+import { requireCashierRoleOpen, requireEmployeeEntryOpen } from './modeGuard';
 import { writeAudit } from './trashService';
 
 type Actor = (Pick<User, 'role'> & Partial<Pick<User, 'employeeId' | 'displayName'>>) | null | undefined;
@@ -24,6 +25,8 @@ export function buildServiceSale(
   index = 0
 ): CustomerOperation {
   if (!actor) throw new Error('غير مسموح');
+  requireCashierRoleOpen(actor);
+  requireEmployeeEntryOpen(actor);
   // A barber can only record his own work; admin and cashier record it for the barber who served.
   if (actor.role === 'EMPLOYEE' && actor.employeeId !== employeeId) throw new Error('يمكنك تسجيل عملياتك أنت فقط');
   if (actor.role !== 'ADMIN' && actor.role !== 'EMPLOYEE' && actor.role !== 'CASHIER') throw new Error('غير مسموح');

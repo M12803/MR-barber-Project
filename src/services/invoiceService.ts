@@ -2,6 +2,7 @@ import { dbStorage } from '../lib/db/storage';
 import { Product, User } from '../types';
 import { buildServiceSale } from './operationService';
 import { requireCashierDesk, requireAdmin } from '../lib/permissions';
+import { requireCashierMode } from './modeGuard';
 import { buildSaleMovement, buildPurchaseMovement, buildNewProduct } from './productService';
 
 export interface InvoiceLine {
@@ -26,6 +27,7 @@ export function checkoutInvoice(
   notes?: string
 ): { total: number; lineCount: number; net: number } {
   requireCashierDesk(actor);
+  requireCashierMode();
   if (!lines.length) throw new Error('أضف بنداً واحداً على الأقل');
   const db = dbStorage.getDb();
   const employee = db.employees.find(e => e.id === employeeId);

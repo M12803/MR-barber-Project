@@ -44,7 +44,8 @@ export const Sidebar: React.FC = () => {
     { id: 'inventory', label: 'المخزن والمنتجات', icon: Package, badge: undefined },
   ];
   const isCashier = currentUser?.role === 'CASHIER';
-  const navItems = isAdmin ? adminNavItems : isCashier ? cashierNavItems : employeeNavItems;
+  const cashierOn = db.settings.cashierMode === true;
+  const navItems = isAdmin ? adminNavItems.filter(i => i.id !== 'cashier' || cashierOn) : isCashier ? cashierNavItems : employeeNavItems;
 
   return (
     <aside className="w-64 bg-dark-900 border-l border-gold-500/15 flex flex-col h-[calc(100vh-4.5rem)] sticky top-18 select-none">

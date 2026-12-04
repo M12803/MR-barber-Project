@@ -79,6 +79,8 @@ export interface ShopSettings {
   shopSubtitle: string;
   phone: string;
   currency: string;
+  /** false/missing = old mode (barbers record their own work). true = the cashier records services, sales, advances and repayments. */
+  cashierMode?: boolean;
 }
 
 export interface ShiftLog {

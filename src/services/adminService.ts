@@ -20,6 +20,16 @@ export const adminService = {
     });
   },
 
+  /** Switch between the old direct mode (false) and cashier mode (true). Nothing is deleted; the data and reports stay the same. */
+  setCashierMode(actor: Actor, on: boolean): void {
+    requireAdmin(actor);
+    if ((dbStorage.getDb().settings.cashierMode === true) === on) return;
+    dbStorage.updateDb(d => {
+      d.settings.cashierMode = on;
+      writeAudit(d, who(actor), 'SETTINGS', on ? 'تفعيل وضع الكاشير (الكاشير يسجل، تسجيل الحلاقين مغلق)' : 'الرجوع للوضع القديم (الحلاقون يسجلون بأنفسهم، الكاشير مغلق)');
+    });
+  },
+
   saveAdminCredentials(actor: Actor, username: string, password: string): void {
     requireAdmin(actor);
     if (!username.trim()) throw new Error('اسم المستخدم مطلوب');
