@@ -22,11 +22,18 @@ export const EmployeesView: React.FC = () => {
   const [pinCode, setPinCode] = useState('1111');
   const [jobRole, setJobRole] = useState<'BARBER' | 'CASHIER'>('BARBER');
 
+  const nextFreePin = () => {
+    const used = new Set(db.users.map(u => u.pinCode));
+    for (let n = 1111; n <= 9999; n += 1111) if (!used.has(String(n))) return String(n);
+    for (let n = 1000; n <= 9999; n++) if (!used.has(String(n))) return String(n);
+    return '';
+  };
+
   const openAddModal = () => {
     setEditingEmp(null);
     setName('');
     setPhone('');
-    setPinCode('1111');
+    setPinCode(nextFreePin());
     setJobRole('BARBER');
     setIsAddModalOpen(true);
   };
