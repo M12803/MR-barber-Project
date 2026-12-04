@@ -28,8 +28,9 @@ interface Line {
 export const CashierView: React.FC = () => {
   const { db, currentUser, refreshDb } = useApp();
   const isAdmin = currentUser?.role === 'ADMIN';
-
-  const employees = db.employees.filter(e => e.isActive);
+  const canUse = isAdmin || currentUser?.role === 'CASHIER';
+  // the person who serves the customer is a barber, never a cashier account
+  const employees = db.employees.filter(e => e.isActive && e.jobRole !== 'CASHIER');
   const services = db.services.filter(s => s.isActive !== false);
   const products = db.products.filter(p => p.isActive);
 
@@ -44,7 +45,7 @@ export const CashierView: React.FC = () => {
   const [lines, setLines] = useState<Line[]>(() => [serviceLine(employees[0]?.id || '')]);
   const [done, setDone] = useState('');
 
-  if (!currentUser || !isAdmin) return null;
+  if (!currentUser || !canUse) return null;
 
   const setLine = (i: number, patch: Partial<Line>) => setLines(ls => ls.map((l, k) => (k === i ? { ...l, ...patch } : l)));
 
@@ -154,7 +155,7 @@ export const CashierView: React.FC = () => {
                 {l.kind === 'service'
                   ? services.map(sv => <option key={sv.id} value={sv.id}>{sv.name}</option>)
                   : products.map(p => <option key={p.id} value={p.id}>{p.name} (متاح {p.stock})</option>)}
-                {l.kind === 'purchase' && <option value={NEW}>+ منتج جديد</option>}
+                {l.kind === 'purchase' && isAdmin && <option value={NEW}>+ منتج جديد</option>}
               </select>
               {l.kind === 'purchase' && l.itemId === NEW && (
                 <>
@@ -165,7 +166,7 @@ export const CashierView: React.FC = () => {
               {l.kind !== 'service' && (
                 <input type="number" min="1" title="الكمية" className={inputCls + ' w-16 font-mono'} value={l.qty} onChange={e => setLine(i, { qty: e.target.value })} />
               )}
-              <input type="number" min="0" title={l.kind === 'purchase' ? 'سعر الشراء للوحدة' : 'السعر'} className={inputCls + ' w-24 font-mono'} value={l.price} onChange={e => setLine(i, { price: e.target.value, edited: true })} />
+              <input type="number" min="0" readOnly={!isAdmin && l.kind !== 'purchase'} title={l.kind === 'purchase' ? 'سعر الشراء للوحدة' : 'السعر'} className={inputCls + ' w-24 font-mono'} value={l.price} onChange={e => setLine(i, { price: e.target.value, edited: true })} />
               <button type="button" onClick={() => setLines(ls => ls.filter((_, k) => k !== i))} className="text-red-400 px-1" title="حذف البند">
                 <Trash2 className="w-4 h-4" />
               </button>

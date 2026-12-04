@@ -1,6 +1,7 @@
 import { dbStorage } from '../lib/db/storage';
 import { Product, User } from '../types';
 import { buildServiceSale } from './operationService';
+import { requireCashierDesk, requireAdmin } from '../lib/permissions';
 import { buildSaleMovement, buildPurchaseMovement, buildNewProduct } from './productService';
 
 export interface InvoiceLine {
@@ -15,7 +16,7 @@ export interface InvoiceLine {
 /**
  * Record a whole invoice (services and/or goods) ALL-OR-NOTHING: every line is validated and built
  * first; if any line is invalid nothing is written, and when all are valid they are stored in one
- * single write. Admin only (it can set prices).
+ * single write. Admin or cashier. A cashier can never set a price: service and goods sold are at list price.
  */
 export function checkoutInvoice(
   actor: Pick<User, 'id' | 'role' | 'displayName'> | null | undefined,
@@ -24,7 +25,7 @@ export function checkoutInvoice(
   customerName?: string,
   notes?: string
 ): { total: number; lineCount: number; net: number } {
-  if (!actor || actor.role !== 'ADMIN') throw new Error('هذه العملية للأدمن فقط');
+  requireCashierDesk(actor);
   if (!lines.length) throw new Error('أضف بنداً واحداً على الأقل');
   const db = dbStorage.getDb();
   const employee = db.employees.find(e => e.id === employeeId);
@@ -33,7 +34,7 @@ export function checkoutInvoice(
   const customer = customerName?.trim();
   const opNote = [customer && `العميل: ${customer}`, notes?.trim()].filter(Boolean).join(' - ');
   const stockNote = [`الموظف: ${employee.name}`, notes?.trim()].filter(Boolean).join(' - ');
-  const mActor = { userId: actor.id, name: actor.displayName };
+  const mActor = { userId: actor!.id, name: actor!.displayName, role: actor!.role };
 
   const ops = [] as ReturnType<typeof buildServiceSale>[];
   const moves = [] as ReturnType<typeof buildSaleMovement>[];
@@ -49,6 +50,7 @@ export function checkoutInvoice(
     } else if (l.kind === 'purchase') {
       let target: { id: string; name: string } | undefined = db.products.find(p => p.id === l.itemId);
       if (!target) {
+        requireAdmin(actor); // creating a product also sets its sale price: admin only
         if (!l.newProduct) throw new Error('اختر المنتج أو أدخل بيانات المنتج الجديد');
         const dupInInvoice = newProducts.some(p => p.name === l.newProduct!.name.trim());
         if (dupInInvoice) throw new Error('يوجد منتج بنفس الاسم بالفعل');

@@ -1,13 +1,9 @@
 import { dbStorage } from '../lib/db/storage';
 import { ServiceType, User } from '../types';
 import { generateId } from '../lib/utils';
+import { requireAdmin } from '../lib/permissions';
 
 type Actor = Pick<User, 'role'> | null | undefined;
-
-/** Only the admin may create or change services and prices. Enforced here, not just in the UI. */
-function requireAdmin(actor: Actor): void {
-  if (!actor || actor.role !== 'ADMIN') throw new Error('هذه العملية للأدمن فقط');
-}
 
 function validPrice(n: number): boolean {
   return Number.isFinite(n) && n >= 0;

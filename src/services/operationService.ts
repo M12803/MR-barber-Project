@@ -2,7 +2,7 @@ import { dbStorage } from '../lib/db/storage';
 import { CustomerOperation, DatabaseSchema, User } from '../types';
 import { generateId, isToday, getServicePrice } from '../lib/utils';
 
-type Actor = Pick<User, 'role'> | null | undefined;
+type Actor = (Pick<User, 'role'> & Partial<Pick<User, 'employeeId' | 'displayName'>>) | null | undefined;
 
 /**
  * Build (validate, but do not store) the record for a sale of a LISTED service. The price comes from
@@ -21,6 +21,9 @@ export function buildServiceSale(
   index = 0
 ): CustomerOperation {
   if (!actor) throw new Error('غير مسموح');
+  // A barber can only record his own work; admin and cashier record it for the barber who served.
+  if (actor.role === 'EMPLOYEE' && actor.employeeId !== employeeId) throw new Error('يمكنك تسجيل عملياتك أنت فقط');
+  if (actor.role !== 'ADMIN' && actor.role !== 'EMPLOYEE' && actor.role !== 'CASHIER') throw new Error('غير مسموح');
   const employee = db.employees.find(e => e.id === employeeId);
   if (!employee) throw new Error('الموظف غير موجود');
   const service = db.services.find(s => s.id === serviceId);
@@ -42,6 +45,7 @@ export function buildServiceSale(
     serviceId: service.id,
     listPrice,
     amount,
+    priceOverriddenBy: amount !== listPrice ? actor.displayName || 'الأدمن' : undefined,
     notes: notes?.trim() || undefined,
     createdAt: new Date().toISOString(),
   };

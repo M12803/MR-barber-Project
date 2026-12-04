@@ -18,12 +18,14 @@ export const EmployeesView: React.FC = () => {
   const [name, setName] = useState('');
   const [phone, setPhone] = useState('');
   const [pinCode, setPinCode] = useState('1111');
+  const [jobRole, setJobRole] = useState<'BARBER' | 'CASHIER'>('BARBER');
 
   const openAddModal = () => {
     setEditingEmp(null);
     setName('');
     setPhone('');
     setPinCode('1111');
+    setJobRole('BARBER');
     setIsAddModalOpen(true);
   };
 
@@ -66,6 +68,7 @@ export const EmployeesView: React.FC = () => {
         pinCode: pinCode.trim() || '1111',
         isActive: true,
         joinDate: new Date().toISOString().slice(0, 10),
+        jobRole,
       };
 
       const username = `emp_${db.employees.length + 1}`;
@@ -73,7 +76,7 @@ export const EmployeesView: React.FC = () => {
         id: generateId('usr'),
         username,
         displayName: name.trim(),
-        role: 'EMPLOYEE' as const,
+        role: jobRole === 'CASHIER' ? ('CASHIER' as const) : ('EMPLOYEE' as const),
         employeeId: newEmpId,
         pinCode: pinCode.trim() || '1111',
         isActive: true,
@@ -220,6 +223,20 @@ export const EmployeesView: React.FC = () => {
               className="w-full bg-dark-800 border border-dark-700 rounded-xl px-3 py-2 text-slate-100 focus:outline-none focus:border-gold-500/60"
             />
           </div>
+
+          {!editingEmp && (
+            <div>
+              <label className="block text-slate-300 font-bold mb-1">نوع الحساب:</label>
+              <select
+                value={jobRole}
+                onChange={e => setJobRole(e.target.value as 'BARBER' | 'CASHIER')}
+                className="w-full bg-dark-800 border border-dark-700 rounded-xl px-3 py-2 text-slate-100 focus:outline-none focus:border-gold-500/60"
+              >
+                <option value="BARBER">حلاق</option>
+                <option value="CASHIER">كاشير (فواتير وبيع وشراء بضاعة فقط)</option>
+              </select>
+            </div>
+          )}
 
           <div>
             <label className="block text-slate-300 font-bold mb-1">رقم الهاتف (اختياري):</label>

@@ -3,7 +3,7 @@
 // Simple, Focused & Robust Data Models (Core Salon Essentials)
 // ============================================================================
 
-export type UserRole = 'ADMIN' | 'EMPLOYEE';
+export type UserRole = 'ADMIN' | 'EMPLOYEE' | 'CASHIER';
 
 export interface User {
   id: string;
@@ -22,6 +22,8 @@ export interface Employee {
   pinCode: string;
   isActive: boolean;
   joinDate: string;
+  /** Missing = barber. A CASHIER employee has a CASHIER login and does not serve customers. */
+  jobRole?: 'BARBER' | 'CASHIER';
 }
 
 export interface ServiceType {
@@ -45,6 +47,7 @@ export interface CustomerOperation {
   createdAt: string; // ISO string
   /** Price snapshot taken at the moment of sale; later price edits never touch it. */
   serviceId?: string;
+  priceOverriddenBy?: string; // set only when the amount differs from the list price: who changed it
   listPrice?: number; // the list price at sale time (amount equals it unless the admin overrode it)
   isModifiedByAdmin?: boolean;
   adminModificationNote?: string;

@@ -12,6 +12,7 @@ import { EmployeesView } from '../features/employees/EmployeesView';
 import { OperationsView } from '../features/operations/OperationsView';
 import { InventoryView } from '../features/inventory/InventoryView';
 import { CashierView } from '../features/pricing/CashierView';
+import { CASHIER_VIEWS } from '../lib/permissions';
 import { PricingView } from '../features/pricing/PricingView';
 import { ReportsView } from '../features/reports/ReportsView';
 import { SettingsView } from '../features/settings/SettingsView';
@@ -28,6 +29,11 @@ export const AppContent: React.FC = () => {
     // If employee is logged in, they strictly view EmployeeHome
     if (currentUser.role === 'EMPLOYEE') {
       return <EmployeeHome />;
+    }
+
+    // Cashier: only the cashier desk and inventory buy/sell
+    if (currentUser.role === 'CASHIER') {
+      return currentView === 'inventory' && CASHIER_VIEWS.includes(currentView) ? <InventoryView /> : <CashierView />;
     }
 
     // Admin views

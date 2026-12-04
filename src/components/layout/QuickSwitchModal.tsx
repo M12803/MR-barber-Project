@@ -89,7 +89,7 @@ export const QuickSwitchModal: React.FC<QuickSwitchModalProps> = ({ isOpen, onCl
                     )}
                   </div>
                   <div className="flex items-center justify-between w-full text-[11px] text-slate-400">
-                    <span>{user.role === 'ADMIN' ? 'إدارة' : 'حلاق'}</span>
+                    <span>{user.role === 'ADMIN' ? 'إدارة' : user.role === 'CASHIER' ? 'كاشير' : 'حلاق'}</span>
                     {isCurrent && <span className="text-[10px] text-gold-400 font-bold">الحساب الحالي</span>}
                   </div>
                 </button>

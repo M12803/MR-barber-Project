@@ -69,6 +69,8 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
 
     if (user.role === 'EMPLOYEE') {
       setCurrentView('employee-home');
+    } else if (user.role === 'CASHIER') {
+      setCurrentView('cashier');
     } else {
       setCurrentView('dashboard');
     }
@@ -111,6 +113,8 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
 
     if (user.role === 'EMPLOYEE') {
       setCurrentView('employee-home');
+    } else if (user.role === 'CASHIER') {
+      setCurrentView('cashier');
     } else {
       setCurrentView('dashboard');
     }

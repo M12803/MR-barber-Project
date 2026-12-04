@@ -1,10 +1,12 @@
 import { dbStorage } from '../lib/db/storage';
-import { DatabaseSchema, Product, StockMovement, StockMovementType } from '../types';
+import { DatabaseSchema, Product, StockMovement, StockMovementType, UserRole } from '../types';
 import { generateId, isToday } from '../lib/utils';
+import { requireAdmin, requireCashierDesk } from '../lib/permissions';
 
 interface Actor {
   userId: string;
   name: string;
+  role: UserRole;
 }
 
 const live = (m: StockMovement) => !m.isVoided;
@@ -38,8 +40,10 @@ export function buildSaleMovement(
     throw new Error('الكمية يجب أن تكون عدداً صحيحاً أكبر من صفر');
   }
   if (!Number.isFinite(unitPrice) || unitPrice <= 0) throw new Error('سعر البضاعة يجب أن يكون أكبر من صفر');
+  requireCashierDesk(actor);
   const product = db.products.find(p => p.id === productId);
   if (!product) throw new Error('المنتج غير موجود');
+  if (actor.role !== 'ADMIN' && unitPrice !== product.salePrice) throw new Error('السعر يحدده الأدمن فقط');
   if (!product.isActive) throw new Error('هذا المنتج متوقف');
   if (product.stock - pendingQty - quantity < 0) {
     throw new Error(`الكمية المتاحة من (${product.name}) هي ${product.stock - pendingQty} فقط`);
@@ -77,6 +81,7 @@ export function buildPurchaseMovement(
     throw new Error('الكمية يجب أن تكون عدداً صحيحاً أكبر من صفر');
   }
   if (!Number.isFinite(unitCost) || unitCost <= 0) throw new Error('سعر الشراء يجب أن يكون أكبر من صفر');
+  requireCashierDesk(actor);
   return {
     id: generateId('stk'),
     movementNumber: `STK-${String(((db ?? dbStorage.getDb()).stockMovements?.length || 0) + index + 1).padStart(4, '0')}`,
@@ -127,7 +132,8 @@ export const productService = {
     return this.getMovements().filter(m => isToday(m.createdAt));
   },
 
-  addProduct(name: string, salePrice: number, costPrice: number, lowStockThreshold = 3): Product {
+  addProduct(role: { role?: UserRole } | null | undefined, name: string, salePrice: number, costPrice: number, lowStockThreshold = 3): Product {
+    requireAdmin(role);
     const clean = name.trim();
     if (!clean) throw new Error('اسم المنتج مطلوب');
     if (salePrice < 0 || costPrice < 0) throw new Error('السعر لا يمكن أن يكون سالباً');
@@ -150,7 +156,8 @@ export const productService = {
     return product;
   },
 
-  updateProduct(id: string, patch: Partial<Pick<Product, 'name' | 'salePrice' | 'lowStockThreshold' | 'isActive'>>): void {
+  updateProduct(role: { role?: UserRole } | null | undefined, id: string, patch: Partial<Pick<Product, 'name' | 'salePrice' | 'lowStockThreshold' | 'isActive'>>): void {
+    requireAdmin(role);
     dbStorage.updateDb(d => {
       const p = d.products.find(x => x.id === id);
       if (!p) return;
@@ -172,6 +179,8 @@ export const productService = {
     notes?: string,
     adjustmentSign: 1 | -1 = 1
   ): StockMovement {
+    if (type === 'ADJUSTMENT') requireAdmin(actor);
+    else requireCashierDesk(actor);
     if (!Number.isFinite(quantity) || quantity <= 0 || !Number.isInteger(quantity)) {
       throw new Error('الكمية يجب أن تكون عدداً صحيحاً أكبر من صفر');
     }
@@ -182,6 +191,7 @@ export const productService = {
     const product = db.products.find(p => p.id === productId);
     if (!product) throw new Error('المنتج غير موجود');
     if (!product.isActive && type !== 'ADJUSTMENT') throw new Error('هذا المنتج متوقف');
+    if (type === 'SALE' && actor.role !== 'ADMIN' && unitPrice !== product.salePrice) throw new Error('السعر يحدده الأدمن فقط');
 
     const signed = type === 'SALE' ? -quantity : type === 'PURCHASE' ? quantity : quantity * adjustmentSign;
     if (product.stock + signed < 0) {
@@ -231,7 +241,8 @@ export const productService = {
    * Admin-only correction. Never deletes: marks the row voided, reverses its stock effect and
    * removes its cash effect from the drawer. A voided purchase is refused if the stock was already sold.
    */
-  voidMovement(id: string, note?: string): void {
+  voidMovement(role: { role?: UserRole } | null | undefined, id: string, note?: string): void {
+    requireAdmin(role);
     const db = dbStorage.getDb();
     const m = db.stockMovements.find(x => x.id === id);
     if (!m) throw new Error('الحركة غير موجودة');

@@ -37,13 +37,18 @@ export const Sidebar: React.FC = () => {
     { id: 'employee-home', label: 'حسابي وتسجيلاتي', icon: Scissors, badge: undefined },
   ];
 
-  const navItems = isAdmin ? adminNavItems : employeeNavItems;
+  const cashierNavItems = [
+    { id: 'cashier', label: 'الكاشير', icon: Calculator, badge: undefined },
+    { id: 'inventory', label: 'المخزن والمنتجات', icon: Package, badge: undefined },
+  ];
+  const isCashier = currentUser?.role === 'CASHIER';
+  const navItems = isAdmin ? adminNavItems : isCashier ? cashierNavItems : employeeNavItems;
 
   return (
     <aside className="w-64 bg-dark-900 border-l border-gold-500/15 flex flex-col h-[calc(100vh-4.5rem)] sticky top-18 select-none">
       <div className="p-4 border-b border-dark-800">
         <span className="text-[11px] font-bold uppercase tracking-wider text-gold-400 block mb-1">
-          {isAdmin ? 'إدارة الصالون (المالك)' : 'حساب الحلاق'}
+          {isAdmin ? 'إدارة الصالون (المالك)' : isCashier ? 'حساب الكاشير' : 'حساب الحلاق'}
         </span>
         <p className="text-xs text-slate-400 truncate">
           {isAdmin ? 'التحكم الشامل والتقارير' : currentUser?.displayName}

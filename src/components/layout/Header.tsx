@@ -122,7 +122,7 @@ export const Header: React.FC<HeaderProps> = ({ onOpenQuickSwitch }) => {
                 {currentUser.displayName}
               </span>
               <span className="text-[10px] font-medium text-gold-400">
-                {isAdmin ? 'المدير العام' : 'موظف'}
+                {isAdmin ? 'المدير العام' : currentUser?.role === 'CASHIER' ? 'كاشير' : 'موظف'}
               </span>
             </div>
           </div>

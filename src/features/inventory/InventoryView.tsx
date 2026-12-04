@@ -39,7 +39,8 @@ export const InventoryView: React.FC = () => {
   const movements = db.stockMovements || [];
   const stockValue = products.reduce((s, p) => s + p.stock * p.costPrice, 0);
 
-  const actor = { userId: currentUser?.id ?? 'unknown', name: currentUser?.displayName ?? 'غير محدد' };
+  const admin = currentUser?.role === 'ADMIN';
+  const actor = { userId: currentUser?.id ?? 'unknown', name: currentUser?.displayName ?? 'غير محدد', role: currentUser?.role ?? ('EMPLOYEE' as const) };
 
   const openAction = (type: StockMovementType, product: Product) => {
     setAction({ type, product });
@@ -54,7 +55,7 @@ export const InventoryView: React.FC = () => {
   const submitProduct = (e: React.FormEvent) => {
     e.preventDefault();
     try {
-      productService.addProduct(name, Number(salePrice), Number(costPrice || 0), Number(threshold || 0));
+      productService.addProduct(currentUser, name, Number(salePrice), Number(costPrice || 0), Number(threshold || 0));
       setIsAddOpen(false);
       setName(''); setSalePrice(''); setCostPrice(''); setThreshold('3'); setError('');
     } catch (err) {
@@ -80,7 +81,7 @@ export const InventoryView: React.FC = () => {
   const voidRow = (id: string) => {
     if (!window.confirm('إلغاء هذه الحركة؟ سيتم عكس أثرها على المخزن والدرج.')) return;
     try {
-      productService.voidMovement(id);
+      productService.voidMovement(currentUser, id);
     } catch (err) {
       window.alert((err as Error).message);
     }
@@ -101,10 +102,12 @@ export const InventoryView: React.FC = () => {
             البيع يقلل الكمية والشراء يزودها. المبالغ تتحرك في نفس درج المحل وتظهر في التقارير كبنود منفصلة.
           </p>
         </div>
-        <Button size="sm" onClick={() => { setIsAddOpen(true); setError(''); }}>
-          <Plus className="w-4 h-4 ml-1.5" />
-          <span>منتج جديد</span>
-        </Button>
+        {admin && (
+          <Button size="sm" onClick={() => { setIsAddOpen(true); setError(''); }}>
+            <Plus className="w-4 h-4 ml-1.5" />
+            <span>منتج جديد</span>
+          </Button>
+        )}
       </div>
 
       <div className="grid grid-cols-1 md:grid-cols-3 gap-3 text-xs">
@@ -169,7 +172,7 @@ export const InventoryView: React.FC = () => {
                         <Button size="sm" variant="secondary" onClick={() => openAction('PURCHASE', p)}>
                           <Truck className="w-4 h-4 ml-1" />شراء
                         </Button>
-                        <Button size="sm" variant="ghost" onClick={() => openAction('ADJUSTMENT', p)}>تسوية</Button>
+                        {admin && <Button size="sm" variant="ghost" onClick={() => openAction('ADJUSTMENT', p)}>تسوية</Button>}
                       </div>
                     </td>
                   </tr>
@@ -213,7 +216,7 @@ export const InventoryView: React.FC = () => {
                     <td className="p-4">{m.recordedByName}</td>
                     <td className="p-4 font-mono text-slate-400">{formatDateTime(m.createdAt)}</td>
                     <td className="p-4 text-center">
-                      {!m.isVoided && (
+                      {admin && !m.isVoided && (
                         <Button size="sm" variant="ghost" className="text-red-400" onClick={() => voidRow(m.id)}>
                           <Ban className="w-4 h-4 ml-1" />إلغاء
                         </Button>
