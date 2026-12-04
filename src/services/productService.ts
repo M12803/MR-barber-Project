@@ -124,6 +124,7 @@ export const productService = {
       throw new Error('الكمية يجب أن تكون عدداً صحيحاً أكبر من صفر');
     }
     if (!Number.isFinite(unitPrice) || unitPrice < 0) throw new Error('السعر غير صحيح');
+    if (type === 'SALE' && unitPrice <= 0) throw new Error('سعر البيع يجب أن يكون أكبر من صفر');
 
     const db = dbStorage.getDb();
     const product = db.products.find(p => p.id === productId);

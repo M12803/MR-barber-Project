@@ -47,16 +47,16 @@ export const CashierView: React.FC = () => {
   const changeKind = (i: number, kind: Line['kind']) => {
     if (kind === 'service') return setLines(ls => ls.map((l, k) => (k === i ? serviceLine(employeeId) : l)));
     const p = products[0];
-    setLine(i, { kind, itemId: p?.id || '', qty: '1', price: p ? String(p.salePrice) : '' });
+    setLine(i, { kind, itemId: p?.id || '', qty: '1', price: p ? String(p.salePrice) : '', edited: false });
   };
 
   const changeItem = (i: number, itemId: string) => {
     if (lines[i].kind === 'service') {
       const sv = db.services.find(x => x.id === itemId);
-      setLine(i, { itemId, price: sv ? String(getServicePrice(sv, employeeId)) : '' });
+      setLine(i, { itemId, price: sv ? String(getServicePrice(sv, employeeId)) : '', edited: false });
     } else {
       const p = db.products.find(x => x.id === itemId);
-      setLine(i, { itemId, price: p ? String(p.salePrice) : '' });
+      setLine(i, { itemId, price: p ? String(p.salePrice) : '', edited: false });
     }
   };
 
