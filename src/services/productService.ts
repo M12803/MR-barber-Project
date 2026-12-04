@@ -62,6 +62,58 @@ export function buildSaleMovement(
   };
 }
 
+/** Build (validate, but do not store) a product PURCHASE movement: stock goes up, cash goes out. */
+export function buildPurchaseMovement(
+  product: { id: string; name: string },
+  quantity: number,
+  unitCost: number,
+  actor: Actor,
+  supplierName: string | undefined,
+  notes: string | undefined,
+  index = 0,
+  db?: DatabaseSchema
+): StockMovement {
+  if (!Number.isFinite(quantity) || quantity <= 0 || !Number.isInteger(quantity)) {
+    throw new Error('الكمية يجب أن تكون عدداً صحيحاً أكبر من صفر');
+  }
+  if (!Number.isFinite(unitCost) || unitCost <= 0) throw new Error('سعر الشراء يجب أن يكون أكبر من صفر');
+  return {
+    id: generateId('stk'),
+    movementNumber: `STK-${String(((db ?? dbStorage.getDb()).stockMovements?.length || 0) + index + 1).padStart(4, '0')}`,
+    type: 'PURCHASE',
+    productId: product.id,
+    productName: product.name,
+    quantity,
+    signedQuantity: quantity,
+    unitPrice: unitCost,
+    total: quantity * unitCost,
+    partyName: supplierName?.trim() || undefined,
+    notes: notes?.trim() || undefined,
+    recordedByUserId: actor.userId,
+    recordedByName: actor.name,
+    createdAt: new Date().toISOString(),
+  };
+}
+
+/** Build (validate, but do not store) a brand-new product with zero stock. */
+export function buildNewProduct(db: DatabaseSchema, name: string, salePrice: number, costPrice: number): Product {
+  const clean = name.trim();
+  if (!clean) throw new Error('اسم المنتج مطلوب');
+  if (!Number.isFinite(salePrice) || salePrice <= 0) throw new Error('سعر بيع المنتج الجديد يجب أن يكون أكبر من صفر');
+  if (!Number.isFinite(costPrice) || costPrice <= 0) throw new Error('سعر الشراء يجب أن يكون أكبر من صفر');
+  if (db.products.some(p => p.isActive && p.name.trim() === clean)) throw new Error('يوجد منتج بنفس الاسم بالفعل');
+  return {
+    id: generateId('prd'),
+    name: clean,
+    salePrice,
+    costPrice,
+    stock: 0,
+    lowStockThreshold: 3,
+    isActive: true,
+    createdAt: new Date().toISOString(),
+  };
+}
+
 export const productService = {
   getProducts(): Product[] {
     return dbStorage.getDb().products || [];

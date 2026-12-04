@@ -1,13 +1,15 @@
 import { dbStorage } from '../lib/db/storage';
-import { User } from '../types';
+import { Product, User } from '../types';
 import { buildServiceSale } from './operationService';
-import { buildSaleMovement } from './productService';
+import { buildSaleMovement, buildPurchaseMovement, buildNewProduct } from './productService';
 
 export interface InvoiceLine {
-  kind: 'service' | 'product';
-  itemId: string;
-  quantity: number; // products only; services are always 1
-  price: number;
+  /** service = sell a service, product = SELL goods (stock down), purchase = BUY goods (stock up) */
+  kind: 'service' | 'product' | 'purchase';
+  itemId: string; // service or product id (purchase of a new product: leave empty and fill newProduct)
+  quantity: number; // goods only; services are always 1
+  price: number; // service price, sale unit price, or purchase unit cost
+  newProduct?: { name: string; salePrice: number }; // purchase of a product that is not in inventory yet
 }
 
 /**
@@ -21,7 +23,7 @@ export function checkoutInvoice(
   lines: InvoiceLine[],
   customerName?: string,
   notes?: string
-): { total: number; lineCount: number } {
+): { total: number; lineCount: number; net: number } {
   if (!actor || actor.role !== 'ADMIN') throw new Error('هذه العملية للأدمن فقط');
   if (!lines.length) throw new Error('أضف بنداً واحداً على الأقل');
   const db = dbStorage.getDb();
@@ -35,13 +37,32 @@ export function checkoutInvoice(
 
   const ops = [] as ReturnType<typeof buildServiceSale>[];
   const moves = [] as ReturnType<typeof buildSaleMovement>[];
+  const newProducts: Product[] = [];
   const pending: Record<string, number> = {};
-  let total = 0;
+  let total = 0; // money in (services + sales)
+  let spent = 0; // money out (purchases)
   for (const l of lines) {
     if (l.kind === 'service') {
       const op = buildServiceSale(db, actor, employeeId, l.itemId, opNote, l.price, ops.length);
       ops.push(op);
       total += op.amount;
+    } else if (l.kind === 'purchase') {
+      let target: { id: string; name: string } | undefined = db.products.find(p => p.id === l.itemId);
+      if (!target) {
+        if (!l.newProduct) throw new Error('اختر المنتج أو أدخل بيانات المنتج الجديد');
+        const dupInInvoice = newProducts.some(p => p.name === l.newProduct!.name.trim());
+        if (dupInInvoice) throw new Error('يوجد منتج بنفس الاسم بالفعل');
+        const np = buildNewProduct(db, l.newProduct.name, l.newProduct.salePrice, l.price);
+        newProducts.push(np);
+        target = np;
+      } else if (!(target as Product).isActive) {
+        throw new Error('هذا المنتج متوقف');
+      }
+      const m = buildPurchaseMovement(target, l.quantity, l.price, mActor, customer, stockNote, moves.length, db);
+      // goods bought earlier in this same invoice are available to sell on later lines
+      pending[target.id] = (pending[target.id] || 0) - l.quantity;
+      moves.push(m);
+      spent += m.total;
     } else {
       const m = buildSaleMovement(db, l.itemId, l.quantity, l.price, mActor, customer, stockNote, moves.length, pending[l.itemId] || 0);
       pending[l.itemId] = (pending[l.itemId] || 0) + l.quantity;
@@ -52,12 +73,14 @@ export function checkoutInvoice(
 
   // Everything validated: one write.
   dbStorage.updateDb(d => {
+    newProducts.forEach(p => d.products.push(p));
     ops.forEach(o => d.operations.unshift(o));
     moves.forEach(m => {
       const p = d.products.find(x => x.id === m.productId)!;
       p.stock += m.signedQuantity;
+      if (m.type === 'PURCHASE') p.costPrice = m.unitPrice;
       d.stockMovements.unshift(m);
     });
   });
-  return { total, lineCount: lines.length };
+  return { total, lineCount: lines.length, net: total - spent };
 }
