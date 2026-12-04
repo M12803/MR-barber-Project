@@ -158,7 +158,7 @@ export const LoginView: React.FC = () => {
               <div>
                 <label className="block text-xs font-semibold text-slate-300 mb-1.5 text-right">
                   {selectedUser.role === 'ADMIN'
-                    ? 'أدخل كلمة المرور (Mr3770):'
+                    ? 'أدخل كلمة المرور:'
                     : 'أدخل رمز الدخول السري (PIN):'}
                 </label>
                 <div className="relative">

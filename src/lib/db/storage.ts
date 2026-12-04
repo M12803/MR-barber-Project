@@ -99,22 +99,65 @@ export class StorageEngine {
     }, null, 2);
   }
 
-  public restoreBackup(jsonString: string): { success: boolean; message: string } {
-    try {
-      const parsed = JSON.parse(jsonString);
-      if (!parsed.version || !Array.isArray(parsed.employees) || !Array.isArray(parsed.operations)) {
-        return { success: false, message: 'ملف النسخة الاحتياطية غير صالح.' };
-      }
+  /**
+   * Validate a backup file and fill defaults for anything an older backup lacks.
+   * Returns an Arabic error message when the file cannot be trusted; never touches the live data.
+   */
+  private validateBackup(parsed: any): { db?: DatabaseSchema; error?: string } {
+    const bad = (m: string) => ({ error: `ملف النسخة الاحتياطية غير صالح: ${m}` });
+    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return bad('الملف ليس نسخة احتياطية');
+    if (!parsed.version) return bad('رقم الإصدار مفقود');
 
-      this.memoryDb = parsed as DatabaseSchema;
-      if (!Array.isArray(this.memoryDb.products)) this.memoryDb.products = [];
-      if (!Array.isArray(this.memoryDb.stockMovements)) this.memoryDb.stockMovements = [];
-      this.persist();
-      this.notifyListeners();
-      return { success: true, message: 'تم استعادة قاعدة البيانات بنجاح.' };
+    // Collections that must exist as lists in any real backup
+    for (const key of ['users', 'employees', 'operations'] as const) {
+      if (!Array.isArray(parsed[key])) return bad(`القائمة (${key}) مفقودة`);
+    }
+    // Optional lists (added in later versions): default to empty when missing, reject if wrong type
+    const optional = ['services', 'advances', 'shiftLogs', 'expenses', 'products', 'stockMovements'] as const;
+    for (const key of optional) {
+      if (parsed[key] !== undefined && !Array.isArray(parsed[key])) return bad(`القائمة (${key}) تالفة`);
+    }
+    // Each row must at least be an object with an id
+    for (const key of ['users', 'employees', 'operations', ...optional] as const) {
+      const list = parsed[key] as unknown[] | undefined;
+      if (list && list.some(r => !r || typeof r !== 'object' || (key !== 'shiftLogs' && !(r as any).id))) {
+        return bad(`بيانات تالفة في (${key})`);
+      }
+    }
+    if (!parsed.users.some((u: any) => u.role === 'ADMIN' && u.isActive !== false)) {
+      return bad('لا يوجد حساب أدمن مفعل، لن يمكنك الدخول بعد الاستعادة');
+    }
+    if (parsed.operations.some((o: any) => !Number.isFinite(Number(o.amount)))) return bad('مبلغ غير صحيح في العمليات');
+    if ((parsed.products || []).some((p: any) => !Number.isFinite(Number(p.stock)) || Number(p.stock) < 0)) {
+      return bad('كمية مخزون غير صحيحة');
+    }
+
+    const defaults = JSON.parse(JSON.stringify(INITIAL_DATABASE)) as DatabaseSchema;
+    const db = { ...parsed } as DatabaseSchema;
+    db.settings = { ...defaults.settings, ...(parsed.settings && typeof parsed.settings === 'object' ? parsed.settings : {}) };
+    db.services = Array.isArray(parsed.services) ? parsed.services : defaults.services;
+    db.advances = parsed.advances || [];
+    db.shiftLogs = parsed.shiftLogs || [];
+    db.expenses = parsed.expenses || [];
+    db.products = parsed.products || [];
+    db.stockMovements = parsed.stockMovements || [];
+    delete (db as any).exportedAt;
+    return { db };
+  }
+
+  public restoreBackup(jsonString: string): { success: boolean; message: string } {
+    let parsed: unknown;
+    try {
+      parsed = JSON.parse(jsonString);
     } catch (e) {
       return { success: false, message: 'فشل في قراءة ملف النسخة الاحتياطية.' };
     }
+    const checked = this.validateBackup(parsed);
+    if (!checked.db) return { success: false, message: checked.error! };
+    this.memoryDb = checked.db;
+    this.persist();
+    this.notifyListeners();
+    return { success: true, message: 'تم استعادة قاعدة البيانات بنجاح.' };
   }
 
   public resetToFactory(): void {
