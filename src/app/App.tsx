@@ -15,7 +15,10 @@ import { CashierView } from '../features/pricing/CashierView';
 import { CASHIER_VIEWS } from '../lib/permissions';
 import { INITIAL_DATABASE } from '../lib/db/mockData';
 import { SafetyView } from '../features/safety/SafetyView';
-import { backupService } from '../services/backupService';
+import { backupService, snapshotStatus } from '../services/backupService';
+import { RecoveryView } from '../features/safety/RecoveryView';
+import { dbStorage } from '../lib/db/storage';
+import { isValidRole } from '../lib/permissions';
 import { PricingView } from '../features/pricing/PricingView';
 import { ReportsView } from '../features/reports/ReportsView';
 import { SettingsView } from '../features/settings/SettingsView';
@@ -24,16 +27,36 @@ export const AppContent: React.FC = () => {
   const { currentUser, currentView, setCurrentView } = useApp();
   const [isQuickSwitchOpen, setIsQuickSwitchOpen] = useState(false);
   const [recoveryMsg, setRecoveryMsg] = useState('');
+  // 'checking' while we try to restore unreadable data; 'blocked' when the admin must choose how to recover
+  const [dataState, setDataState] = useState<'ok' | 'checking' | 'blocked'>(dbStorage.wasCorrupt || dbStorage.startedFresh ? 'checking' : 'ok');
+  const [health, setHealth] = useState({ saveFailed: false, saveError: '', snapOk: true, snapError: '', otherTab: false });
+  useEffect(() => {
+    const t = setInterval(() => {
+      setHealth(h => {
+        const n = { saveFailed: dbStorage.saveFailed, saveError: dbStorage.saveError, snapOk: snapshotStatus.ok, snapError: snapshotStatus.error, otherTab: dbStorage.otherTabOpen };
+        return JSON.stringify(n) === JSON.stringify(h) ? h : n;
+      });
+    }, 1500);
+    return () => clearInterval(t);
+  }, []);
 
   // Automatic snapshots start with the app; if the main data was unreadable, restore the newest good snapshot.
   useEffect(() => {
-    backupService.start();
+    // recover FIRST, so the placeholder data is never snapshotted over a real backup
     backupService.recoverIfCorrupt().then(r => {
       if (r.message) setRecoveryMsg(r.message);
+      setDataState(dbStorage.wasCorrupt ? 'blocked' : 'ok');
+      backupService.start();
     });
   }, []);
 
-  if (!currentUser || currentView === 'login') {
+  if (dataState === 'checking') {
+    return <div className="min-h-screen bg-dark-950 flex items-center justify-center text-slate-300 text-sm">جاري فحص بيانات الجهاز...</div>;
+  }
+  if (dataState === 'blocked') {
+    return <RecoveryView message={recoveryMsg} onResolved={() => { setRecoveryMsg(''); setDataState('ok'); }} />;
+  }
+  if (!currentUser || currentView === 'login' || !isValidRole(currentUser.role)) {
     return <LoginView />;
   }
 
@@ -48,6 +71,8 @@ export const AppContent: React.FC = () => {
       return currentView === 'inventory' && CASHIER_VIEWS.includes(currentView) ? <InventoryView /> : <CashierView />;
     }
 
+    // Anything that is not exactly the admin never sees the admin screens
+    if (currentUser.role !== 'ADMIN') return <LoginView />;
     // Admin views
     switch (currentView) {
       case 'dashboard':
@@ -87,6 +112,15 @@ export const AppContent: React.FC = () => {
                 <button className="underline" onClick={() => setCurrentView('settings')}>فتح الإعدادات</button>
               </div>
             )}
+          {health.saveFailed && (
+            <div className="bg-red-600/25 border-b border-red-500 text-red-200 text-xs font-black px-5 py-2">تحذير: البيانات لا تُحفظ على الجهاز الآن. {health.saveError}</div>
+          )}
+          {!health.snapOk && (
+            <div className="bg-red-500/15 border-b border-red-500/40 text-red-300 text-xs font-bold px-5 py-2">{health.snapError}</div>
+          )}
+          {health.otherTab && (
+            <div className="bg-amber-500/15 border-b border-amber-500/40 text-amber-300 text-xs font-bold px-5 py-2">تنبيه: التطبيق مفتوح في نافذة أو تبويب آخر. استخدم نافذة واحدة فقط حتى لا تتعارض التغييرات.</div>
+          )}
           {recoveryMsg && (
             <div className="bg-red-500/15 border-b border-red-500/40 text-red-300 text-xs font-bold px-5 py-2">{recoveryMsg}</div>
           )}

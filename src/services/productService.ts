@@ -1,3 +1,4 @@
+import { maxSeq } from '../lib/seq';
 import { dbStorage } from '../lib/db/storage';
 import { DatabaseSchema, Product, StockMovement, StockMovementType, UserRole } from '../types';
 import { generateId, isToday } from '../lib/utils';
@@ -51,7 +52,7 @@ export function buildSaleMovement(
   }
   return {
     id: generateId('stk'),
-    movementNumber: `STK-${String((db.stockMovements?.length || 0) + index + 1).padStart(4, '0')}`,
+    movementNumber: `STK-${String(maxSeq((db.stockMovements || []).map(m => m.movementNumber)) + index + 1).padStart(4, '0')}`,
     type: 'SALE',
     productId: product.id,
     productName: product.name,
@@ -85,7 +86,7 @@ export function buildPurchaseMovement(
   requireCashierDesk(actor);
   return {
     id: generateId('stk'),
-    movementNumber: `STK-${String(((db ?? dbStorage.getDb()).stockMovements?.length || 0) + index + 1).padStart(4, '0')}`,
+    movementNumber: `STK-${String(maxSeq(((db ?? dbStorage.getDb()).stockMovements || []).map(m => m.movementNumber)) + index + 1).padStart(4, '0')}`,
     type: 'PURCHASE',
     productId: product.id,
     productName: product.name,
@@ -199,7 +200,7 @@ export const productService = {
       throw new Error(`الكمية المتاحة من (${product.name}) هي ${product.stock} فقط`);
     }
 
-    const seq = (db.stockMovements?.length || 0) + 1;
+    const seq = maxSeq((db.stockMovements || []).map(m => m.movementNumber)) + 1;
     const movement: StockMovement = {
       id: generateId('stk'),
       movementNumber: `STK-${String(seq).padStart(4, '0')}`,

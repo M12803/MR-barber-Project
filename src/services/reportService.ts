@@ -1,6 +1,7 @@
 import * as XLSX from 'xlsx';
 import { dbStorage } from '../lib/db/storage';
-import { formatDateTime, isToday } from '../lib/utils';
+import type { Advance } from '../types';
+import { formatDateTime, isToday, localDateKey, localMonthKey } from '../lib/utils';
 import { sumProductSales, sumProductPurchases } from './productService';
 
 export interface DashboardSummary {
@@ -60,6 +61,25 @@ export interface PeriodReport {
   employeeRanking: EmployeeReportItem[];
 }
 
+type Period = 'today' | 'week' | 'month' | 'all';
+
+/** Only advances the admin approved (or the cashier/admin handed out) count as cash out of the drawer. */
+const isCounted = (a: Advance) => a.status !== 'PENDING';
+
+/** Every repayment with the day the cash came back. Old data with a repaid total but no events stays on the advance's own date. */
+export function repaymentEvents(a: Advance): Array<{ date: string; amount: number }> {
+  const h = (a.repaymentHistory || []).filter(r => r && Number.isFinite(r.amount)).map(r => ({ date: r.date, amount: r.amount }));
+  const left = (a.repaidAmount || 0) - h.reduce((t, r) => t + r.amount, 0);
+  return left > 0.0001 ? [...h, { date: a.createdAt, amount: left }] : h;
+}
+
+function inPeriod(iso: string, period: Period, now: Date): boolean {
+  if (period === 'all') return true;
+  if (period === 'today') return isToday(iso);
+  if (period === 'week') return new Date(iso) >= new Date(now.getTime() - 7 * 24 * 60 * 60 * 1000);
+  return localMonthKey(iso) === localMonthKey(now.toISOString());
+}
+
 export const reportService = {
   getDashboardSummary(): DashboardSummary {
     const db = dbStorage.getDb();
@@ -68,18 +88,18 @@ export const reportService = {
     const todayRevenue = todayOps.reduce((sum, o) => sum + o.amount, 0);
     const todayClients = todayOps.length;
 
-    const todayAdvancesList = db.advances.filter(a => isToday(a.createdAt));
+    const todayAdvancesList = db.advances.filter(a => isCounted(a) && isToday(a.createdAt));
     const todayAdvances = todayAdvancesList.reduce((sum, a) => sum + a.amount, 0);
 
     const todayExpensesList = (db.expenses || []).filter(e => isToday(e.createdAt));
     const todayExpenses = todayExpensesList.reduce((sum, e) => sum + e.amount, 0);
 
-    const activeEmployees = db.employees.filter(e => e.isActive).length;
+    const activeEmployees = db.employees.filter(e => e.isActive && e.jobRole !== 'CASHIER').length;
 
     // Drawer net cash: Revenue from haircuts - advances taken + advances repaid - shop expenses
     const allRevenue = db.operations.reduce((s, o) => s + o.amount, 0);
-    const allAdvancesTaken = db.advances.reduce((s, a) => s + a.amount, 0);
-    const allAdvancesRepaid = db.advances.reduce((s, a) => s + a.repaidAmount, 0);
+    const allAdvancesTaken = db.advances.filter(isCounted).reduce((s, a) => s + a.amount, 0);
+    const allAdvancesRepaid = db.advances.filter(isCounted).reduce((s, a) => s + a.repaidAmount, 0);
     const allExpenses = (db.expenses || []).reduce((s, e) => s + e.amount, 0);
     const allMovements = db.stockMovements || [];
     // Product sales go IN the same drawer, product purchases come OUT of it
@@ -103,24 +123,7 @@ export const reportService = {
   getPeriodReport(period: 'today' | 'week' | 'month' | 'all'): PeriodReport {
     const db = dbStorage.getDb();
     const now = new Date();
-    const todayStr = now.toISOString().slice(0, 10);
-
-    // Filter operations by period
-    const filteredOps = db.operations.filter(op => {
-      if (period === 'all') return true;
-      if (period === 'today') return isToday(op.createdAt);
-
-      const opDate = new Date(op.createdAt);
-      if (period === 'week') {
-        const oneWeekAgo = new Date(now.getTime() - 7 * 24 * 60 * 60 * 1000);
-        return opDate >= oneWeekAgo;
-      }
-      if (period === 'month') {
-        const currentMonth = todayStr.slice(0, 7);
-        return op.createdAt.startsWith(currentMonth);
-      }
-      return true;
-    });
+    const filteredOps = db.operations.filter(op => inPeriod(op.createdAt, period, now));
 
     const totalClients = filteredOps.length;
     const totalRevenue = filteredOps.reduce((s, o) => s + o.amount, 0);
@@ -142,60 +145,24 @@ export const reportService = {
       serviceCounts[v.label] = { count: cur.count + v.count, total: cur.total + v.total };
     });
 
-    // Filter advances by period
-    const filteredAdvances = db.advances.filter(adv => {
-      if (period === 'all') return true;
-      if (period === 'today') return isToday(adv.createdAt);
-
-      const advDate = new Date(adv.createdAt);
-      if (period === 'week') {
-        const oneWeekAgo = new Date(now.getTime() - 7 * 24 * 60 * 60 * 1000);
-        return advDate >= oneWeekAgo;
-      }
-      if (period === 'month') {
-        const currentMonth = todayStr.slice(0, 7);
-        return adv.createdAt.startsWith(currentMonth);
-      }
-      return true;
-    });
+    const filteredAdvances = db.advances.filter(adv => isCounted(adv) && inPeriod(adv.createdAt, period, now));
 
     const totalAdvancesTaken = filteredAdvances.reduce((s, a) => s + a.amount, 0);
-    const totalAdvancesRepaid = filteredAdvances.reduce((s, a) => s + a.repaidAmount, 0);
+    // repayments count on the day the cash came back, not on the day the advance was given
+    const totalAdvancesRepaid = db.advances.filter(isCounted).reduce((t, a) => t + repaymentEvents(a).filter(r => inPeriod(r.date, period, now)).reduce((x, r) => x + r.amount, 0), 0);
     const remainingAdvancesDebt = filteredAdvances.reduce((s, a) => s + a.remainingAmount, 0);
 
-    // Filter expenses by period
-    const filteredExpenses = (db.expenses || []).filter(exp => {
-      if (period === 'all') return true;
-      if (period === 'today') return isToday(exp.createdAt);
-
-      const expDate = new Date(exp.createdAt);
-      if (period === 'week') {
-        const oneWeekAgo = new Date(now.getTime() - 7 * 24 * 60 * 60 * 1000);
-        return expDate >= oneWeekAgo;
-      }
-      if (period === 'month') {
-        const currentMonth = todayStr.slice(0, 7);
-        return exp.createdAt.startsWith(currentMonth);
-      }
-      return true;
-    });
+    const filteredExpenses = (db.expenses || []).filter(exp => inPeriod(exp.createdAt, period, now));
 
     const totalExpenses = filteredExpenses.reduce((s, e) => s + e.amount, 0);
-    const filteredMovements = (db.stockMovements || []).filter(m => {
-      if (period === 'all') return true;
-      if (period === 'today') return isToday(m.createdAt);
-      if (period === 'week') {
-        return new Date(m.createdAt) >= new Date(now.getTime() - 7 * 24 * 60 * 60 * 1000);
-      }
-      return m.createdAt.startsWith(todayStr.slice(0, 7));
-    });
+    const filteredMovements = (db.stockMovements || []).filter(m => inPeriod(m.createdAt, period, now));
     const productSales = sumProductSales(filteredMovements);
     const productPurchases = sumProductPurchases(filteredMovements);
     const drawerNetMovement =
       totalRevenue - totalAdvancesTaken + totalAdvancesRepaid - totalExpenses + productSales - productPurchases;
 
     // Employee ranking & performance
-    const employeeRanking: EmployeeReportItem[] = db.employees.map(emp => {
+    const employeeRanking: EmployeeReportItem[] = db.employees.filter(e => e.jobRole !== 'CASHIER').map(emp => {
       const empOps = filteredOps.filter(o => o.employeeId === emp.id);
       const clientsCount = empOps.length;
       const empRev = empOps.reduce((s, o) => s + o.amount, 0);
@@ -361,7 +328,7 @@ export const reportService = {
   ): DailyFinancialRecord[] {
     const db = dbStorage.getDb();
     const now = new Date();
-    const todayStr = now.toISOString().slice(0, 10);
+    const todayStr = localDateKey(now.toISOString());
     const currentMonthStr = todayStr.slice(0, 7);
     const oneWeekAgo = new Date(now.getTime() - 7 * 24 * 60 * 60 * 1000);
 
@@ -369,16 +336,17 @@ export const reportService = {
     const dateSet = new Set<string>();
     dateSet.add(todayStr);
     db.operations.forEach(o => {
-      if (o.createdAt) dateSet.add(o.createdAt.slice(0, 10));
+      if (o.createdAt) dateSet.add(localDateKey(o.createdAt));
     });
     db.advances.forEach(a => {
-      if (a.createdAt) dateSet.add(a.createdAt.slice(0, 10));
+      if (a.createdAt) dateSet.add(localDateKey(a.createdAt));
     });
+    db.advances.filter(isCounted).forEach(a => repaymentEvents(a).forEach(r => { if (r.date) dateSet.add(localDateKey(r.date)); }));
     (db.expenses || []).forEach(e => {
-      if (e.createdAt) dateSet.add(e.createdAt.slice(0, 10));
+      if (e.createdAt) dateSet.add(localDateKey(e.createdAt));
     });
     (db.stockMovements || []).forEach(m => {
-      if (m.createdAt) dateSet.add(m.createdAt.slice(0, 10));
+      if (m.createdAt) dateSet.add(localDateKey(m.createdAt));
     });
 
     const dayNamesArabic = ['الأحد', 'الإثنين', 'الثلاثاء', 'الأربعاء', 'الخميس', 'الجمعة', 'السبت'];
@@ -402,33 +370,34 @@ export const reportService = {
       const d = new Date(dStr + 'T12:00:00');
       const dayName = isNaN(d.getTime()) ? '' : dayNamesArabic[d.getDay()];
 
-      const ops = db.operations.filter(o => o.createdAt && o.createdAt.startsWith(dStr));
-      const advs = db.advances.filter(a => a.createdAt && a.createdAt.startsWith(dStr));
-      const exps = (db.expenses || []).filter(e => e.createdAt && e.createdAt.startsWith(dStr));
+      const ops = db.operations.filter(o => o.createdAt && localDateKey(o.createdAt) === dStr);
+      const advs = db.advances.filter(a => isCounted(a) && a.createdAt && localDateKey(a.createdAt) === dStr);
+      const exps = (db.expenses || []).filter(e => e.createdAt && localDateKey(e.createdAt) === dStr);
 
       const revenue = ops.reduce((sum, o) => sum + o.amount, 0);
       const clientsCount = ops.length;
       const advancesTaken = advs.reduce((sum, a) => sum + a.amount, 0);
-      const advancesRepaid = advs.reduce((sum, a) => sum + a.repaidAmount, 0);
+      const advancesRepaid = db.advances.filter(isCounted).reduce((t, a) => t + repaymentEvents(a).filter(r => r.date && localDateKey(r.date) === dStr).reduce((x, r) => x + r.amount, 0), 0);
       const expenses = exps.reduce((sum, e) => sum + e.amount, 0);
-      const dayMoves = (db.stockMovements || []).filter(m => m.createdAt && m.createdAt.startsWith(dStr));
+      const dayMoves = (db.stockMovements || []).filter(m => m.createdAt && localDateKey(m.createdAt) === dStr);
       const productSales = sumProductSales(dayMoves);
       const productPurchases = sumProductPurchases(dayMoves);
       const netDrawerCash = revenue - advancesTaken + advancesRepaid - expenses + productSales - productPurchases;
 
       // Group by employee for this date
-      const empMap: Record<string, { clientsCount: number; revenue: number }> = {};
+      const empMap: Record<string, { name: string; clientsCount: number; revenue: number }> = {};
       ops.forEach(o => {
-        if (!empMap[o.employeeName]) {
-          empMap[o.employeeName] = { clientsCount: 0, revenue: 0 };
+        const key = o.employeeId || `name:${o.employeeName}`;
+        if (!empMap[key]) {
+          empMap[key] = { name: db.employees.find(e => e.id === o.employeeId)?.name || o.employeeName, clientsCount: 0, revenue: 0 };
         }
-        empMap[o.employeeName].clientsCount += 1;
-        empMap[o.employeeName].revenue += o.amount;
+        empMap[key].clientsCount += 1;
+        empMap[key].revenue += o.amount;
       });
 
-      const employeeBreakdown = Object.entries(empMap)
-        .map(([name, data]) => ({
-          name,
+      const employeeBreakdown = Object.values(empMap)
+        .map(data => ({
+          name: data.name,
           clientsCount: data.clientsCount,
           revenue: data.revenue,
         }))

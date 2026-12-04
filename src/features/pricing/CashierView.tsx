@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { useApp } from '../../context/AppContext';
 import { formatCurrency, getServicePrice, soundFx } from '../../lib/utils';
 import { checkoutInvoice } from '../../services/invoiceService';
+import { advanceService } from '../../services/advanceService';
 import { Button } from '../../components/ui/Button';
 import { Plus, Trash2, Receipt } from 'lucide-react';
 
@@ -44,6 +45,10 @@ export const CashierView: React.FC = () => {
   const [notes, setNotes] = useState('');
   const [lines, setLines] = useState<Line[]>(() => [serviceLine(employees[0]?.id || '')]);
   const [done, setDone] = useState('');
+  const [advAmount, setAdvAmount] = useState('');
+  const [advReason, setAdvReason] = useState('');
+  const [repay, setRepay] = useState<Record<string, string>>({});
+  const [advMsg, setAdvMsg] = useState('');
 
   if (!currentUser || !canUse) return null;
 
@@ -114,6 +119,40 @@ export const CashierView: React.FC = () => {
     setLines([serviceLine(employeeId)]);
     setCustomer('');
     setNotes('');
+    refreshDb();
+  };
+
+  const empAdvances = db.advances.filter(a => a.employeeId === employeeId && a.remainingAmount > 0 && a.status !== 'PENDING');
+  const empName = employees.find(e => e.id === employeeId)?.name || '';
+
+  const giveAdvance = (e: React.FormEvent) => {
+    e.preventDefault();
+    setAdvMsg('');
+    try {
+      advanceService.recordAdvance(currentUser, employeeId, Number(advAmount), advReason);
+    } catch (err) {
+      alert((err as Error).message);
+      return;
+    }
+    soundFx.playCash();
+    setAdvMsg(`تم تسجيل سلفة ${formatCurrency(Number(advAmount))} على ${empName} وخصمها من الدرج`);
+    setAdvAmount('');
+    setAdvReason('');
+    refreshDb();
+  };
+
+  const takeRepayment = (id: string) => {
+    setAdvMsg('');
+    const amt = Number(repay[id]);
+    try {
+      advanceService.recordRepayment(currentUser, id, amt, 'سداد سجله الكاشير');
+    } catch (err) {
+      alert((err as Error).message);
+      return;
+    }
+    soundFx.playCash();
+    setAdvMsg(`تم تسجيل سداد ${formatCurrency(amt)} من ${empName} وإضافته للدرج`);
+    setRepay(r => ({ ...r, [id]: '' }));
     refreshDb();
   };
 
@@ -188,6 +227,29 @@ export const CashierView: React.FC = () => {
         </div>
         {done && <p className="text-emerald-400 font-bold">{done}</p>}
       </form>
+
+      <div className="bg-dark-900 border border-dark-800 rounded-3xl p-5 space-y-3 text-xs max-w-3xl">
+        <h3 className="text-sm font-black text-slate-100">سلف {empName || 'الموظف'} (الموظف المختار أعلاه)</h3>
+        <form onSubmit={giveAdvance} className="flex flex-wrap items-center gap-2">
+          <input type="number" min="0" step="any" placeholder="مبلغ السلفة" className={inputCls + ' w-28 font-mono'} value={advAmount} onChange={e => setAdvAmount(e.target.value)} />
+          <input placeholder="السبب (اختياري)" className={inputCls + ' flex-1 min-w-[140px]'} value={advReason} onChange={e => setAdvReason(e.target.value)} />
+          <Button type="submit" variant="gold" size="sm">تسجيل سلفة (تخرج من الدرج)</Button>
+        </form>
+        {empAdvances.length === 0 ? (
+          <p className="text-slate-500">لا توجد سلف غير مسددة على هذا الموظف.</p>
+        ) : (
+          empAdvances.map(a => (
+            <div key={a.id} className="flex flex-wrap items-center gap-2 bg-dark-850 rounded-xl p-2">
+              <span className="font-mono text-slate-300">{a.advanceNumber}</span>
+              <span className="text-slate-400">المبلغ {formatCurrency(a.amount)} · المتبقي</span>
+              <span className="font-mono font-bold text-amber-400">{formatCurrency(a.remainingAmount)}</span>
+              <input type="number" min="0" step="any" placeholder="مبلغ السداد" className={inputCls + ' w-28 font-mono mr-auto'} value={repay[a.id] || ''} onChange={e => setRepay(r => ({ ...r, [a.id]: e.target.value }))} />
+              <Button type="button" variant="secondary" size="sm" onClick={() => takeRepayment(a.id)}>تسجيل سداد (يدخل الدرج)</Button>
+            </div>
+          ))
+        )}
+        {advMsg && <p className="text-emerald-400 font-bold">{advMsg}</p>}
+      </div>
     </div>
   );
 };

@@ -1,0 +1,95 @@
+import { dbStorage } from '../lib/db/storage';
+import { Employee, User } from '../types';
+import { generateId } from '../lib/utils';
+import { requireAdmin } from '../lib/permissions';
+import { writeAudit } from './trashService';
+
+type Actor = (Pick<User, 'role'> & Partial<Pick<User, 'id' | 'displayName'>>) | null | undefined;
+const who = (a: Actor) => ({ role: 'ADMIN' as const, id: a?.id, displayName: a?.displayName });
+
+/** Shop settings, logins, PINs and staff accounts: admin only, enforced here and written to the audit log. */
+export const adminService = {
+  saveShopInfo(actor: Actor, info: { shopName: string; shopSubtitle: string; phone: string }): void {
+    requireAdmin(actor);
+    if (!info.shopName.trim()) throw new Error('اسم الصالون مطلوب');
+    dbStorage.updateDb(d => {
+      d.settings.shopName = info.shopName.trim();
+      d.settings.shopSubtitle = info.shopSubtitle.trim();
+      d.settings.phone = info.phone.trim();
+      writeAudit(d, who(actor), 'SETTINGS', 'تعديل بيانات الصالون');
+    });
+  },
+
+  saveAdminCredentials(actor: Actor, username: string, password: string): void {
+    requireAdmin(actor);
+    if (!username.trim()) throw new Error('اسم المستخدم مطلوب');
+    if (password.trim().length < 4) throw new Error('كلمة المرور يجب أن تكون 4 أحرف على الأقل');
+    dbStorage.updateDb(d => {
+      const a = d.users.find(u => u.id === (actor as any)?.id && u.role === 'ADMIN') || d.users.find(u => u.role === 'ADMIN');
+      if (!a) throw new Error('حساب الأدمن غير موجود');
+      a.username = username.trim();
+      a.pinCode = password.trim();
+      writeAudit(d, who(actor), 'USER', 'تغيير اسم/كلمة مرور الأدمن');
+    });
+  },
+
+  /** Create (no id) or edit a staff member and their login. */
+  saveEmployee(actor: Actor, input: { id?: string; name: string; phone: string; pinCode: string; jobRole: 'BARBER' | 'CASHIER' }): void {
+    requireAdmin(actor);
+    if (!input.name.trim()) throw new Error('يرجى إدخال اسم الموظف');
+    const pin = input.pinCode.trim() || '1111';
+    if (input.id) {
+      if (!dbStorage.getDb().employees.some(e => e.id === input.id)) throw new Error('الموظف غير موجود');
+      dbStorage.updateDb(d => {
+        const emp = d.employees.find(x => x.id === input.id)!;
+        emp.name = input.name.trim();
+        emp.phone = input.phone.trim();
+        emp.pinCode = pin;
+        const u = d.users.find(x => x.employeeId === input.id);
+        if (u) {
+          u.displayName = input.name.trim();
+          u.pinCode = pin;
+        }
+        writeAudit(d, who(actor), 'USER', `تعديل حساب ${emp.name}`);
+      });
+      return;
+    }
+    const empId = generateId('emp');
+    const emp: Employee = {
+      id: empId,
+      name: input.name.trim(),
+      phone: input.phone.trim(),
+      pinCode: pin,
+      isActive: true,
+      joinDate: new Date().toISOString().slice(0, 10),
+      jobRole: input.jobRole,
+    };
+    dbStorage.updateDb(d => {
+      let n = d.employees.length + 1;
+      while (d.users.some(u => u.username === `emp_${n}`)) n++;
+      d.employees.push(emp);
+      d.users.push({
+        id: generateId('usr'),
+        username: `emp_${n}`,
+        displayName: emp.name,
+        role: input.jobRole === 'CASHIER' ? 'CASHIER' : 'EMPLOYEE',
+        employeeId: empId,
+        pinCode: pin,
+        isActive: true,
+      });
+      writeAudit(d, who(actor), 'USER', `إضافة حساب ${emp.name} (${input.jobRole === 'CASHIER' ? 'كاشير' : 'حلاق'})`);
+    });
+  },
+
+  toggleEmployee(actor: Actor, employeeId: string): void {
+    requireAdmin(actor);
+    if (!dbStorage.getDb().employees.some(e => e.id === employeeId)) throw new Error('الموظف غير موجود');
+    dbStorage.updateDb(d => {
+      const e = d.employees.find(x => x.id === employeeId)!;
+      e.isActive = !e.isActive;
+      const u = d.users.find(x => x.employeeId === employeeId);
+      if (u) u.isActive = e.isActive;
+      writeAudit(d, who(actor), 'USER', `${e.isActive ? 'تفعيل' : 'إيقاف'} حساب ${e.name}`);
+    });
+  },
+};

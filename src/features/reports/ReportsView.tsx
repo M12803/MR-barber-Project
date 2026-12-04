@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { useApp } from '../../context/AppContext';
-import { formatCurrency, formatDateTime } from '../../lib/utils';
+import { formatCurrency, formatDateTime, localDateKey } from '../../lib/utils';
 import { reportService, DailyFinancialRecord } from '../../services/reportService';
 import { Button } from '../../components/ui/Button';
 import { Badge } from '../../components/ui/Badge';
@@ -558,7 +558,7 @@ export const ReportsView: React.FC = () => {
                   </thead>
                   <tbody className="divide-y divide-dark-800 text-slate-300">
                     {db.operations
-                      .filter(o => o.createdAt && o.createdAt.startsWith(selectedDayDetails.date))
+                      .filter(o => o.createdAt && localDateKey(o.createdAt) === selectedDayDetails.date)
                       .map(op => (
                         <tr key={op.id}>
                           <td className="p-2.5 font-mono font-bold text-gold-400">
@@ -582,10 +582,10 @@ export const ReportsView: React.FC = () => {
             {/* Advances and Expenses of the Day if any */}
             {(() => {
               const dayExpenses = (db.expenses || []).filter(
-                e => e.createdAt && e.createdAt.startsWith(selectedDayDetails.date)
+                e => e.createdAt && localDateKey(e.createdAt) === selectedDayDetails.date
               );
               const dayAdvances = db.advances.filter(
-                a => a.createdAt && a.createdAt.startsWith(selectedDayDetails.date)
+                a => a.status !== 'PENDING' && a.createdAt && localDateKey(a.createdAt) === selectedDayDetails.date
               );
 
               if (dayExpenses.length === 0 && dayAdvances.length === 0) return null;

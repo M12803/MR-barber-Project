@@ -1,5 +1,9 @@
 import { DatabaseSchema } from '../../types';
 import { INITIAL_DATABASE } from './mockData';
+import { requireAdmin, isValidRole, RoleActor } from '../permissions';
+import { generateId } from '../utils';
+
+type ResetActor = (RoleActor & { id?: string; displayName?: string }) | null | undefined;
 
 const DB_STORAGE_KEY = 'MR_BARBERS_SIMPLE_DB_V3';
 const CORRUPT_KEY = 'MR_BARBERS_CORRUPT_BACKUP';
@@ -30,23 +34,14 @@ export class StorageEngine {
       const stored = localStorage.getItem(DB_STORAGE_KEY);
       if (stored) {
         const parsed = JSON.parse(stored) as DatabaseSchema;
-        if (parsed && Array.isArray(parsed.employees) && Array.isArray(parsed.operations)) {
-          // Defensive: add missing collections if not present (migration guard)
-          if (!Array.isArray(parsed.shiftLogs)) {
-            parsed.shiftLogs = [];
-          }
-          if (!Array.isArray(parsed.expenses)) {
-            parsed.expenses = JSON.parse(JSON.stringify(INITIAL_DATABASE.expenses || []));
-          }
-          if (!Array.isArray(parsed.products)) parsed.products = [];
-          if (!Array.isArray(parsed.stockMovements)) parsed.stockMovements = [];
-          if (!Array.isArray(parsed.trash)) parsed.trash = [];
-          if (!Array.isArray(parsed.auditLog)) parsed.auditLog = [];
-          if (!Array.isArray(parsed.services)) parsed.services = JSON.parse(JSON.stringify(INITIAL_DATABASE.services));
+        // usable = readable lists AND at least one active admin to log in with (a hollow key is treated as damaged)
+        if (this.normalize(parsed) && Array.isArray((parsed as any).users) && (parsed as any).users.some((u: any) => u && u.role === 'ADMIN' && u.isActive !== false)) {
           this.memoryDb = parsed;
+          this.setupTabSync();
           return;
         }
       }
+      if (stored === null) this.startedFresh = true;
       // Stored value exists but is not a usable database: keep the raw text, do NOT overwrite it.
       if (stored) this.quarantineCorrupt(stored);
     } catch (e) {
@@ -62,7 +57,62 @@ export class StorageEngine {
     // Default init — fresh data with correct credentials and shiftLogs
     this.memoryDb = JSON.parse(JSON.stringify(INITIAL_DATABASE));
     if (!this.wasCorrupt) this.persist();
+    this.setupTabSync();
   }
+
+  /** Fill missing collections (older data); false when this is not a usable database. */
+  private normalize(parsed: any): parsed is DatabaseSchema {
+    if (!parsed || !Array.isArray(parsed.employees) || !Array.isArray(parsed.operations)) return false;
+    if (!Array.isArray(parsed.shiftLogs)) parsed.shiftLogs = [];
+    if (!Array.isArray(parsed.expenses)) parsed.expenses = JSON.parse(JSON.stringify(INITIAL_DATABASE.expenses || []));
+    if (!Array.isArray(parsed.products)) parsed.products = [];
+    if (!Array.isArray(parsed.stockMovements)) parsed.stockMovements = [];
+    if (!Array.isArray(parsed.trash)) parsed.trash = [];
+    if (!Array.isArray(parsed.auditLog)) parsed.auditLog = [];
+    if (!Array.isArray(parsed.advances)) parsed.advances = [];
+    if (!Array.isArray(parsed.services)) parsed.services = JSON.parse(JSON.stringify(INITIAL_DATABASE.services));
+    return true;
+  }
+
+  /** True once another browser tab of the app was seen: two tabs must not silently overwrite each other. */
+  public otherTabOpen = false;
+  private tabSyncStarted = false;
+
+  private setupTabSync(): void {
+    if (typeof window === 'undefined' || this.tabSyncStarted) return;
+    this.tabSyncStarted = true;
+    // Another tab saved: take its data (so our next save cannot wipe it) and tell the screen.
+    window.addEventListener('storage', ev => {
+      if (ev.key !== DB_STORAGE_KEY || !ev.newValue) return;
+      try {
+        const parsed = JSON.parse(ev.newValue);
+        if (this.normalize(parsed)) {
+          this.memoryDb = parsed;
+          this.otherTabOpen = true;
+          this.notifyListeners(ev.newValue);
+        }
+      } catch {
+        /* ignore an unreadable write from the other tab */
+      }
+    });
+    try {
+      const ch = new BroadcastChannel('mr-barbers-tabs');
+      ch.onmessage = e => {
+        if (e.data === 'hello') {
+          this.otherTabOpen = true;
+          ch.postMessage('here');
+        } else if (e.data === 'here') {
+          this.otherTabOpen = true;
+        }
+      };
+      ch.postMessage('hello');
+    } catch {
+      /* BroadcastChannel not available: the storage event still protects the data */
+    }
+  }
+
+  /** True when there was no saved data at all at startup (first run, or the saved data went missing). */
+  public startedFresh = false;
 
   /** True when the main key was unreadable at startup (the raw text was kept in CORRUPT_KEY). */
   public wasCorrupt = false;
@@ -91,18 +141,46 @@ export class StorageEngine {
       this.init();
     }
     updater(this.memoryDb!);
-    this.persist();
-    this.notifyListeners();
-    this.snapshotHook?.('auto', JSON.stringify(this.memoryDb));
+    this.prune(this.memoryDb!);
+    // Serialize ONCE and share it with the save, the snapshot and the screen refresh.
+    const json = JSON.stringify(this.memoryDb);
+    this.persist(json);
+    this.notifyListeners(json);
+    this.snapshotHook?.('auto', json);
     return this.memoryDb!;
   }
 
-  private persist(): void {
+  /** Keeps trash/audit from growing forever: only entries older than 180 days, and only past a generous count. */
+  private prune(db: DatabaseSchema): void {
+    const cutoff = Date.now() - 180 * 24 * 3600 * 1000;
+    if (db.trash && db.trash.length > 1000) {
+      db.trash = db.trash.filter((t, i) => i < 1000 || new Date(t.voidedAt).getTime() > cutoff);
+    }
+    if (db.auditLog && db.auditLog.length > 5000) {
+      db.auditLog = db.auditLog.filter((a, i) => i < 5000 || new Date(a.at).getTime() > cutoff);
+    }
+  }
+
+  /** True when the last attempt to save to the device failed (storage full, blocked or the data is locked). */
+  public saveFailed = false;
+  public saveError = '';
+
+  private persist(json?: string): void {
     if (typeof window === 'undefined' || !this.memoryDb) return;
+    if (this.wasCorrupt) {
+      // Never overwrite the unreadable copy before the admin chose how to recover.
+      this.saveFailed = true;
+      this.saveError = 'بيانات الجهاز تالفة ولم تُستعد بعد؛ لا يتم الحفظ حتى تختار طريقة الاستعادة.';
+      return;
+    }
     try {
-      localStorage.setItem(DB_STORAGE_KEY, JSON.stringify(this.memoryDb));
+      localStorage.setItem(DB_STORAGE_KEY, json ?? JSON.stringify(this.memoryDb));
+      this.saveFailed = false;
+      this.saveError = '';
     } catch (e) {
       console.error('Failed to persist database to localStorage:', e);
+      this.saveFailed = true;
+      this.saveError = 'تعذر حفظ البيانات على الجهاز (المساحة ممتلئة أو التخزين محظور). التغييرات الأخيرة غير محفوظة.';
     }
   }
 
@@ -113,9 +191,9 @@ export class StorageEngine {
     };
   }
 
-  private notifyListeners(): void {
+  private notifyListeners(json?: string): void {
     if (!this.memoryDb) return;
-    const snapshot = JSON.parse(JSON.stringify(this.memoryDb));
+    const snapshot = JSON.parse(json ?? JSON.stringify(this.memoryDb));
     this.listeners.forEach(l => l(snapshot));
   }
 
@@ -155,6 +233,7 @@ export class StorageEngine {
     if (parsed.users.some((u: any) => typeof u.pinCode !== 'string' || !u.pinCode.trim() || typeof u.displayName !== 'string' || !u.displayName.trim() || typeof u.username !== 'string' || !u.username.trim())) {
       return bad('يوجد مستخدم بدون اسم أو بدون رمز دخول');
     }
+    if (parsed.users.some((u: any) => !isValidRole(u.role))) return bad('يوجد مستخدم بدور غير معروف');
     if (!parsed.users.some((u: any) => u.role === 'ADMIN' && u.isActive !== false)) {
       return bad('لا يوجد حساب أدمن مفعل، لن يمكنك الدخول بعد الاستعادة');
     }
@@ -178,7 +257,9 @@ export class StorageEngine {
     return { db };
   }
 
-  public restoreBackup(jsonString: string): { success: boolean; message: string } {
+  /** `'SYSTEM'` is only for the automatic recovery of unreadable data at startup. */
+  public restoreBackup(jsonString: string, actor: ResetActor | 'SYSTEM'): { success: boolean; message: string } {
+    if (actor !== 'SYSTEM') requireAdmin(actor);
     let parsed: unknown;
     try {
       parsed = JSON.parse(jsonString);
@@ -187,18 +268,52 @@ export class StorageEngine {
     }
     const checked = this.validateBackup(parsed);
     if (!checked.db) return { success: false, message: checked.error! };
-    this.snapshotHook?.('pre-restore', JSON.stringify(this.getDb()));
+    if (!this.wasCorrupt) this.snapshotHook?.('pre-restore', JSON.stringify(this.getDb()));
+    const keepAudit = !this.wasCorrupt ? this.getDb().auditLog : [];
     this.memoryDb = checked.db;
-    this.persist();
-    this.notifyListeners();
-    return { success: true, message: 'تم استعادة قاعدة البيانات بنجاح.' };
+    this.wasCorrupt = false;
+    if (actor !== 'SYSTEM') {
+      this.memoryDb.auditLog = [{ id: generateId('aud'), at: new Date().toISOString(), byUserId: actor?.id || '', byName: actor?.displayName || 'الأدمن', action: 'RESTORE_BACKUP' as const, label: 'استعادة نسخة احتياطية' }, ...(this.memoryDb.auditLog || []), ...keepAudit.filter(k => !(this.memoryDb!.auditLog || []).some(x => x.id === k.id))];
+    }
+    const json = JSON.stringify(this.memoryDb);
+    this.persist(json);
+    this.notifyListeners(json);
+    return { success: !this.saveFailed, message: this.saveFailed ? this.saveError : 'تم استعادة قاعدة البيانات بنجاح.' };
   }
 
-  public resetToFactory(): void {
-    this.snapshotHook?.('pre-reset', JSON.stringify(this.getDb()));
+  /** The admin chose to start with fresh data after unreadable data (the raw copy stays in CORRUPT_KEY). */
+  public startFreshAfterCorruption(actor: 'SYSTEM'): void {
+    if (actor !== 'SYSTEM') return;
+    this.wasCorrupt = false;
     this.memoryDb = JSON.parse(JSON.stringify(INITIAL_DATABASE));
     this.persist();
     this.notifyListeners();
+  }
+
+  public getQuarantinedRaw(): string | null {
+    try {
+      return typeof window === 'undefined' ? null : localStorage.getItem(CORRUPT_KEY);
+    } catch {
+      return null;
+    }
+  }
+
+  private resetAudit(actor: ResetActor, label: string, keep: DatabaseSchema | null): void {
+    const entry = { id: generateId('aud'), at: new Date().toISOString(), byUserId: actor?.id || '', byName: actor?.displayName || 'الأدمن', action: 'RESET' as const, label };
+    this.memoryDb!.auditLog = [entry, ...(keep?.auditLog || [])];
+    if (keep) this.memoryDb!.trash = keep.trash || [];
+  }
+
+  public resetToFactory(actor: ResetActor): void {
+    requireAdmin(actor);
+    const before = this.getDb();
+    this.snapshotHook?.('pre-reset', JSON.stringify(before));
+    const keep = { auditLog: before.auditLog, trash: before.trash } as DatabaseSchema;
+    this.memoryDb = JSON.parse(JSON.stringify(INITIAL_DATABASE));
+    this.resetAudit(actor, 'ضبط المصنع (كل البيانات)', keep);
+    const json = JSON.stringify(this.memoryDb);
+    this.persist(json);
+    this.notifyListeners(json);
   }
 
   /**
@@ -206,7 +321,8 @@ export class StorageEngine {
    * so the salon can start fresh on Day 1, while preserving shop info, services,
    * employees, and user login credentials.
    */
-  public resetToFreshInstallation(): void {
+  public resetToFreshInstallation(actor: ResetActor): void {
+    requireAdmin(actor);
     if (!this.memoryDb) {
       this.init();
     }
@@ -219,8 +335,10 @@ export class StorageEngine {
     current.products = [];
     current.stockMovements = [];
     current.trash = current.trash || [];
-    this.persist();
-    this.notifyListeners();
+    this.resetAudit(actor, 'بدء اليوم الأول (تصفير العمليات والسلف والمصروفات والمخزون)', { auditLog: current.auditLog, trash: current.trash } as DatabaseSchema);
+    const json = JSON.stringify(current);
+    this.persist(json);
+    this.notifyListeners(json);
   }
 }
 

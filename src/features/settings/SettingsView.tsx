@@ -1,3 +1,4 @@
+import { adminService } from '../../services/adminService';
 import React, { useState } from 'react';
 import { useApp } from '../../context/AppContext';
 import { dbStorage } from '../../lib/db/storage';
@@ -71,11 +72,11 @@ export const SettingsView: React.FC = () => {
     }
 
     if (resetType === 'fresh_start') {
-      dbStorage.resetToFreshInstallation();
-      setResetSuccessMessage('تم تصفير جميع العمليات والتذاكر بنجاح! الصالون جاهز الآن لبدء اليوم الأول من الصفر.');
+      dbStorage.resetToFreshInstallation(currentUser);
+      setResetSuccessMessage('تم مسح العمليات من الشاشة. نسخة كاملة قبل المسح محفوظة في شاشة الأمان والنسخ ويمكنك استعادتها.');
     } else {
-      dbStorage.resetToFactory();
-      setResetSuccessMessage('تمت استعادة ضبط المصنع الافتراضي للنظام بنجاح.');
+      dbStorage.resetToFactory(currentUser);
+      setResetSuccessMessage('تم الرجوع لبيانات المصنع. نسخة كاملة قبل ذلك محفوظة في شاشة الأمان والنسخ ويمكنك استعادتها.');
     }
 
     setIsResetModalOpen(false);
@@ -86,11 +87,12 @@ export const SettingsView: React.FC = () => {
 
   const handleSaveShopInfo = (e: React.FormEvent) => {
     e.preventDefault();
-    dbStorage.updateDb(d => {
-      d.settings.shopName = shopName.trim();
-      d.settings.shopSubtitle = shopSubtitle.trim();
-      d.settings.phone = phone.trim();
-    });
+    try {
+      adminService.saveShopInfo(currentUser, { shopName, shopSubtitle, phone });
+    } catch (err) {
+      alert((err as Error).message);
+      return;
+    }
     setSaveSuccess(true);
     setTimeout(() => setSaveSuccess(false), 3000);
     refreshDb();
@@ -107,13 +109,12 @@ export const SettingsView: React.FC = () => {
       setAdminError('كلمة المرور يجب أن تكون 4 أحرف على الأقل');
       return;
     }
-    dbStorage.updateDb(d => {
-      const a = d.users.find(u => u.role === 'ADMIN');
-      if (a) {
-        a.username = adminUsername.trim();
-        a.pinCode = adminPassword.trim();
-      }
-    });
+    try {
+      adminService.saveAdminCredentials(currentUser, adminUsername, adminPassword);
+    } catch (err) {
+      setAdminError((err as Error).message);
+      return;
+    }
     setAdminSaveSuccess(true);
     setTimeout(() => setAdminSaveSuccess(false), 3000);
     refreshDb();
@@ -427,7 +428,7 @@ export const SettingsView: React.FC = () => {
                   className="w-full py-2.5 px-4 bg-red-950/40 hover:bg-red-900/60 text-red-300 border border-red-700/50 rounded-xl text-xs font-bold transition flex items-center justify-center gap-2"
                 >
                   <RotateCcw className="w-4 h-4 text-red-400" />
-                  <span>تصفير العمليات وبدء اليوم الأول (Day 1)</span>
+                  <span>مسح العمليات والسلف والمصروفات والمخزون وبدء يوم جديد (يحفظ نسخة قبل المسح)</span>
                 </button>
 
                 <button
@@ -435,7 +436,7 @@ export const SettingsView: React.FC = () => {
                   onClick={() => handleOpenResetModal('factory_default')}
                   className="w-full py-2 px-3 text-slate-500 hover:text-slate-300 text-[11px] transition text-center"
                 >
-                  إعادة ضبط المصنع بالكامل (Factory Reset)
+                  مسح كل شيء والرجوع لبيانات المصنع (يحفظ نسخة قبل المسح)
                 </button>
               </div>
             </div>

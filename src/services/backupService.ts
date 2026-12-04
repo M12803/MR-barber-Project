@@ -101,7 +101,23 @@ let debounce: ReturnType<typeof setTimeout> | null = null;
 let lastJson = '';
 let latestPending: string | null = null;
 
+/** Whether the automatic snapshots are really being written (shown on the Safety screen and as a banner). */
+export const snapshotStatus = { ok: true, error: '', lastOkAt: '' };
+
 async function saveSnapshot(json: string, reason: Snapshot['reason']): Promise<void> {
+  try {
+    await saveSnapshotRaw(json, reason);
+    snapshotStatus.ok = true;
+    snapshotStatus.error = '';
+    snapshotStatus.lastOkAt = new Date().toISOString();
+  } catch (e) {
+    snapshotStatus.ok = false;
+    snapshotStatus.error = 'تعذر حفظ النسخ التلقائية (قاعدة IndexedDB غير متاحة أو ممتلئة). حمّل نسخة ملف الآن.';
+    throw e;
+  }
+}
+
+async function saveSnapshotRaw(json: string, reason: Snapshot['reason']): Promise<void> {
   if (reason === 'auto' && json === lastJson) return; // nothing changed
   const snap: Snapshot = { id: generateId('snap'), at: new Date().toISOString(), reason, size: json.length, json };
   await store.put(snap);
@@ -129,6 +145,19 @@ export const backupService = {
         if (j) void saveSnapshot(j, 'auto').catch(e => console.error('snapshot failed', e));
       }, debounceMs);
     };
+    // closing the tab must not lose the last few seconds of changes: write the pending snapshot right away
+    if (typeof window !== 'undefined') {
+      const flush = () => {
+        if (debounce) clearTimeout(debounce);
+        const j = latestPending;
+        latestPending = null;
+        if (j && !dbStorage.wasCorrupt) void saveSnapshot(j, 'auto').catch(() => undefined);
+      };
+      window.addEventListener('pagehide', flush);
+      document.addEventListener('visibilitychange', () => {
+        if (document.visibilityState === 'hidden') flush();
+      });
+    }
     // one snapshot of the starting state, and ask the browser not to evict our storage
     if (!dbStorage.wasCorrupt) void saveSnapshot(JSON.stringify(dbStorage.getDb()), 'auto').catch(() => undefined);
     try {
@@ -152,35 +181,35 @@ export const backupService = {
     requireAdmin(actor);
     const snap = (await store.all()).find(s => s.id === id);
     if (!snap) return { success: false, message: 'النسخة غير موجودة' };
-    const res = dbStorage.restoreBackup(snap.json);
-    if (res.success) {
-      const entry: AuditEntry = {
-        id: generateId('aud'),
-        at: new Date().toISOString(),
-        byUserId: actor!.id || '',
-        byName: actor!.displayName || 'الأدمن',
-        action: 'RESTORE_BACKUP',
-        label: `استعادة نسخة ${snap.at}`,
-      };
-      dbStorage.updateDb(d => {
-        d.auditLog.unshift(entry);
-      });
-    }
-    return res;
+    return dbStorage.restoreBackup(snap.json, actor);
   },
 
   /** Restore from a downloaded file (admin only, same validated path). */
   restoreFromFile(actor: Pick<User, 'role'> | null | undefined, content: string): { success: boolean; message: string } {
     requireAdmin(actor);
-    return dbStorage.restoreBackup(content);
+    return dbStorage.restoreBackup(content, actor);
   },
 
   /** At startup, when the main key was unreadable: restore the newest snapshot that validates. */
   async recoverIfCorrupt(): Promise<{ recovered: boolean; message: string }> {
-    if (!dbStorage.wasCorrupt) return { recovered: false, message: '' };
+    if (!dbStorage.wasCorrupt && !dbStorage.startedFresh) return { recovered: false, message: '' };
+    const fresh = !dbStorage.wasCorrupt;
     const snaps = (await store.all()).sort((a, b) => b.at.localeCompare(a.at));
+    if (fresh) {
+      // No saved data at all: if earlier snapshots hold real work, bring back the newest valid one.
+      dbStorage.startedFresh = false;
+      for (const s of snaps) {
+        let parsed: any;
+        try { parsed = JSON.parse(s.json); } catch { continue; }
+        const hasWork = (parsed.operations?.length || 0) + (parsed.advances?.length || 0) + (parsed.expenses?.length || 0) + (parsed.stockMovements?.length || 0) > 0 || (parsed.employees?.length || 0) > 4;
+        if (!hasWork) continue;
+        const res = dbStorage.restoreBackup(s.json, 'SYSTEM');
+        if (res.success) return { recovered: true, message: `لم تُوجد بيانات محفوظة على الجهاز، وتمت استعادة آخر نسخة تلقائية (${s.at}).` };
+      }
+      return { recovered: false, message: '' };
+    }
     for (const s of snaps) {
-      const res = dbStorage.restoreBackup(s.json);
+      const res = dbStorage.restoreBackup(s.json, 'SYSTEM');
       if (res.success) {
         dbStorage.wasCorrupt = false;
         return { recovered: true, message: `تم اكتشاف تلف في بيانات الجهاز واستعادة آخر نسخة سليمة (${s.at}).` };

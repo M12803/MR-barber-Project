@@ -154,7 +154,7 @@ export interface AuditEntry {
   at: string;
   byUserId: string;
   byName: string;
-  action: 'VOID' | 'RESTORE' | 'VOID_STOCK' | 'RESTORE_STOCK' | 'RESTORE_BACKUP' | 'RESET';
+  action: 'VOID' | 'RESTORE' | 'VOID_STOCK' | 'RESTORE_STOCK' | 'RESTORE_BACKUP' | 'RESET' | 'EDIT_OPERATION' | 'SETTINGS' | 'USER';
   label: string;
 }
 

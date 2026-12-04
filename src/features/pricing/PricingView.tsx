@@ -17,7 +17,7 @@ export const PricingView: React.FC = () => {
 
   if (currentUser?.role !== 'ADMIN') return null; // editing controls never render without admin login
 
-  const employees = db.employees.filter(e => e.isActive);
+  const employees = db.employees.filter(e => e.isActive && e.jobRole !== 'CASHIER');
 
   const run = (fn: () => void) => {
     try {

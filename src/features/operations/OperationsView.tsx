@@ -109,12 +109,18 @@ export const OperationsView: React.FC = () => {
     const amt = Number(editAmount);
     if (!amt || amt <= 0) return;
 
-    operationService.updateOperationByAdmin(
-      editingOp.id,
-      editServiceName,
-      amt,
-      adminNote || 'تم التعديل بواسطة الإدارة'
-    );
+    try {
+      operationService.updateOperationByAdmin(
+        currentUser,
+        editingOp.id,
+        editServiceName,
+        amt,
+        adminNote || 'تم التعديل بواسطة الإدارة'
+      );
+    } catch (err) {
+      alert((err as Error).message);
+      return;
+    }
 
     setEditingOp(null);
     refreshDb();
@@ -130,7 +136,7 @@ export const OperationsView: React.FC = () => {
   // Advances Actions
   const handleApproveAdvance = (id: string) => {
     try {
-      advanceService.approveAdvance(id, 'تمت الموافقة والمراجعة من الإدارة');
+      advanceService.approveAdvance(currentUser, id, 'تمت الموافقة والمراجعة من الإدارة');
     } catch (err) {
       alert((err as Error).message);
     }
@@ -144,7 +150,7 @@ export const OperationsView: React.FC = () => {
     if (!amt || amt <= 0) return;
 
     try {
-      advanceService.recordRepayment(repayingAdv.id, amt, repayNote);
+      advanceService.recordRepayment(currentUser, repayingAdv.id, amt, repayNote);
     } catch (err) {
       alert((err as Error).message);
       return;
@@ -173,7 +179,7 @@ export const OperationsView: React.FC = () => {
     }
 
     expenseService.recordExpense(
-      'usr_admin',
+      currentUser,
       expenseRecordedBy.trim() || 'محمد رمضان (المالك)',
       expenseItem,
       amt,

@@ -112,7 +112,7 @@ export const EmployeeHome: React.FC = () => {
       return;
     }
 
-    advanceService.recordAdvance(employeeId, amountNum, advanceReason);
+    advanceService.recordAdvance(currentUser, employeeId, amountNum, advanceReason);
     soundFx.playSuccess();
 
     setIsAdvanceOpen(false);
@@ -135,7 +135,7 @@ export const EmployeeHome: React.FC = () => {
     }
 
     expenseService.recordExpense(
-      currentUser?.id || employeeId,
+      currentUser,
       employeeName,
       expenseItem,
       amountNum,

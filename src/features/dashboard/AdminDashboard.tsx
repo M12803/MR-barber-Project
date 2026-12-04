@@ -26,7 +26,7 @@ import {
 } from 'lucide-react';
 
 export const AdminDashboard: React.FC = () => {
-  const { db, setCurrentView, refreshDb } = useApp();
+  const { db, currentUser, setCurrentView, refreshDb } = useApp();
 
   const summary = reportService.getDashboardSummary();
   const pendingAdvances = db.advances.filter(a => a.status === 'PENDING');
@@ -58,11 +58,11 @@ export const AdminDashboard: React.FC = () => {
       setResetError('كلمة المرور غير صحيحة');
       return;
     }
-    dbStorage.resetToFreshInstallation();
+    dbStorage.resetToFreshInstallation(currentUser);
     setIsResetModalOpen(false);
     setResetPin('');
     refreshDb();
-    setResetSuccess('تم تصفير جميع العمليات والتذاكر بنجاح! الصالون يبدأ الآن من الصفر لليوم الأول.');
+    setResetSuccess('تم مسح العمليات من الشاشة. نسخة كاملة قبل المسح محفوظة في شاشة الأمان والنسخ ويمكنك استعادتها.');
     setTimeout(() => setResetSuccess(''), 6000);
   };
 
@@ -96,10 +96,9 @@ export const AdminDashboard: React.FC = () => {
     }
   };
 
-  const todayStr = new Date().toISOString().slice(0, 10);
 
   const handleApproveAdvance = (advId: string) => {
-    advanceService.approveAdvance(advId, 'تمت الموافقة والمراجعة من المدير');
+    advanceService.approveAdvance(currentUser, advId, 'تمت الموافقة والمراجعة من المدير');
     refreshDb();
   };
 
@@ -107,7 +106,7 @@ export const AdminDashboard: React.FC = () => {
     if (!repayAdvanceId) return;
     const amt = Number(repayAmount);
     if (!amt || amt <= 0) return;
-    advanceService.recordRepayment(repayAdvanceId, amt, repayNote);
+    advanceService.recordRepayment(currentUser, repayAdvanceId, amt, repayNote);
     setRepayAdvanceId(null);
     setRepayAmount('100');
     refreshDb();
@@ -339,7 +338,7 @@ export const AdminDashboard: React.FC = () => {
         </div>
 
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-          {db.employees.map(emp => {
+          {db.employees.filter(e => e.jobRole !== 'CASHIER').map(emp => {
             const empPeriodOps = getFilteredOpsForEmp(emp.id, empPeriod);
             const clientsCount = empPeriodOps.length;
             const totalRevenue = empPeriodOps.reduce((sum, o) => sum + o.amount, 0);

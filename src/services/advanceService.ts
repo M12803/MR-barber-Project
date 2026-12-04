@@ -2,13 +2,21 @@ import { dbStorage } from '../lib/db/storage';
 import { Advance, AdvanceStatus } from '../types';
 import { maxSeq } from '../lib/seq';
 import { generateId } from '../lib/utils';
+import { requireAdmin, requireCashierDesk, requireKnownActor, RoleActor } from '../lib/permissions';
+
+type Actor = (RoleActor & { employeeId?: string }) | null | undefined;
 
 export const advanceService = {
   recordAdvance(
+    actor: (RoleActor & { employeeId?: string; displayName?: string }) | null | undefined,
     employeeId: string,
     amount: number,
     reason: string
   ): Advance {
+    requireKnownActor(actor);
+    // A barber asks for his own advance (waits for the admin). The admin or the cashier records one handed out from the drawer.
+    if (actor!.role === 'EMPLOYEE' && actor!.employeeId !== employeeId) throw new Error('يمكنك طلب سلفة لنفسك فقط');
+    if (!Number.isFinite(amount) || amount <= 0) throw new Error('مبلغ السلفة غير صحيح');
     const db = dbStorage.getDb();
     const employee = db.employees.find(e => e.id === employeeId);
     if (!employee) throw new Error('الموظف غير موجود');
@@ -23,7 +31,8 @@ export const advanceService = {
       employeeName: employee.name,
       amount,
       reason: reason.trim() || 'ظرف شخصي',
-      status: 'PENDING',
+      status: actor!.role === 'EMPLOYEE' ? 'PENDING' : 'APPROVED',
+      decisionNote: actor!.role === 'EMPLOYEE' ? undefined : `سجّلها ${(actor as any).displayName || (actor!.role === 'ADMIN' ? 'الأدمن' : 'الكاشير')}`,
       repaidAmount: 0,
       remainingAmount: amount,
       createdAt: new Date().toISOString(),
@@ -37,7 +46,8 @@ export const advanceService = {
     return newAdvance;
   },
 
-  approveAdvance(id: string, note?: string): void {
+  approveAdvance(actor: Actor, id: string, note?: string): void {
+    requireAdmin(actor);
     const cur = dbStorage.getDb().advances.find(a => a.id === id);
     if (!cur) throw new Error('السلفة غير موجودة');
     if (cur.status !== 'PENDING') throw new Error('هذه السلفة تمت معالجتها بالفعل');
@@ -50,7 +60,8 @@ export const advanceService = {
     });
   },
 
-  recordRepayment(id: string, repayAmount: number, note?: string): void {
+  recordRepayment(actor: Actor, id: string, repayAmount: number, note?: string): void {
+    requireCashierDesk(actor);
     const cur = dbStorage.getDb().advances.find(a => a.id === id);
     if (!cur) throw new Error('السلفة غير موجودة');
     if (cur.status !== 'APPROVED' && cur.status !== 'PARTIALLY_REPAID') throw new Error('السلفة غير معتمدة أو تم سدادها بالفعل');

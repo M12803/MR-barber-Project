@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { useApp } from '../../context/AppContext';
-import { backupService, SnapshotMeta } from '../../services/backupService';
+import { backupService, SnapshotMeta, snapshotStatus } from '../../services/backupService';
+import { dbStorage } from '../../lib/db/storage';
 import { trashService } from '../../services/trashService';
 import { productService } from '../../services/productService';
 import { formatDateTime } from '../../lib/utils';
@@ -55,6 +56,12 @@ export const SafetyView: React.FC = () => {
           <span>الأمان والنسخ الاحتياطي</span>
         </h2>
         <p className="text-slate-400 mt-1">لا يُحذف أي شيء نهائياً. كل حذف ينتقل إلى السلة ويمكن استرجاعه. يتم حفظ نسخ تلقائية بعد كل تغيير.</p>
+        <p className={`font-bold mt-2 ${snapshotStatus.ok && snaps.length > 0 ? 'text-emerald-400' : 'text-red-400'}`}>
+          حالة النسخ التلقائية: {snapshotStatus.ok ? (snaps.length > 0 ? `تعمل (${snaps.length} نسخة محفوظة)` : 'لم تُحفظ نسخة بعد') : snapshotStatus.error}
+        </p>
+        <p className={`font-bold ${dbStorage.saveFailed ? 'text-red-400' : 'text-emerald-400'}`}>
+          حفظ البيانات على الجهاز: {dbStorage.saveFailed ? dbStorage.saveError : 'يعمل'}
+        </p>
         {msg && <p className="text-gold-300 font-bold mt-2">{msg}</p>}
       </div>
 

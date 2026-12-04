@@ -1,3 +1,4 @@
+import { adminService } from '../../services/adminService';
 import React, { useState } from 'react';
 import { useApp } from '../../context/AppContext';
 import { formatCurrency, generateId } from '../../lib/utils';
@@ -9,7 +10,7 @@ import { Modal } from '../../components/ui/Modal';
 import { Users, UserPlus, Edit2, KeyRound, Power, CheckCircle2 } from 'lucide-react';
 
 export const EmployeesView: React.FC = () => {
-  const { db, refreshDb } = useApp();
+  const { db, currentUser, refreshDb } = useApp();
 
   const [isAddModalOpen, setIsAddModalOpen] = useState(false);
   const [editingEmp, setEditingEmp] = useState<Employee | null>(null);
@@ -44,48 +45,11 @@ export const EmployeesView: React.FC = () => {
       return;
     }
 
-    if (editingEmp) {
-      dbStorage.updateDb(d => {
-        const emp = d.employees.find(x => x.id === editingEmp.id);
-        if (emp) {
-          emp.name = name.trim();
-          emp.phone = phone.trim();
-          emp.pinCode = pinCode.trim() || '1111';
-        }
-        // Update linked user
-        const u = d.users.find(x => x.employeeId === editingEmp.id);
-        if (u) {
-          u.displayName = name.trim();
-          u.pinCode = pinCode.trim() || '1111';
-        }
-      });
-    } else {
-      const newEmpId = generateId('emp');
-      const newEmp: Employee = {
-        id: newEmpId,
-        name: name.trim(),
-        phone: phone.trim(),
-        pinCode: pinCode.trim() || '1111',
-        isActive: true,
-        joinDate: new Date().toISOString().slice(0, 10),
-        jobRole,
-      };
-
-      const username = `emp_${db.employees.length + 1}`;
-      const newUser = {
-        id: generateId('usr'),
-        username,
-        displayName: name.trim(),
-        role: jobRole === 'CASHIER' ? ('CASHIER' as const) : ('EMPLOYEE' as const),
-        employeeId: newEmpId,
-        pinCode: pinCode.trim() || '1111',
-        isActive: true,
-      };
-
-      dbStorage.updateDb(d => {
-        d.employees.push(newEmp);
-        d.users.push(newUser);
-      });
+    try {
+      adminService.saveEmployee(currentUser, { id: editingEmp?.id, name, phone, pinCode, jobRole });
+    } catch (err) {
+      alert((err as Error).message);
+      return;
     }
 
     setIsAddModalOpen(false);
@@ -93,13 +57,11 @@ export const EmployeesView: React.FC = () => {
   };
 
   const toggleStatus = (emp: Employee) => {
-    dbStorage.updateDb(d => {
-      const e = d.employees.find(x => x.id === emp.id);
-      if (e) e.isActive = !e.isActive;
-
-      const u = d.users.find(x => x.employeeId === emp.id);
-      if (u) u.isActive = !u.isActive;
-    });
+    try {
+      adminService.toggleEmployee(currentUser, emp.id);
+    } catch (err) {
+      alert((err as Error).message);
+    }
     refreshDb();
   };
 
@@ -124,7 +86,7 @@ export const EmployeesView: React.FC = () => {
 
       {/* Employees Grid */}
       <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4">
-        {db.employees.map(emp => {
+        {db.employees.filter(e => e.jobRole !== 'CASHIER').map(emp => {
           const ops = db.operations.filter(o => o.employeeId === emp.id);
           const totalEarned = ops.reduce((s, o) => s + o.amount, 0);
           const advs = db.advances.filter(a => a.employeeId === emp.id);
@@ -203,6 +165,27 @@ export const EmployeesView: React.FC = () => {
           );
         })}
       </div>
+
+      {/* Cashier accounts: kept out of the barber cards and out of barber statistics */}
+      {db.employees.some(e => e.jobRole === 'CASHIER') && (
+        <div className="space-y-2">
+          <h3 className="text-sm font-black text-slate-200">حسابات الكاشير</h3>
+          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3">
+            {db.employees.filter(e => e.jobRole === 'CASHIER').map(emp => (
+              <div key={emp.id} className={`bg-dark-900 border border-dark-800 rounded-2xl p-4 flex items-center justify-between ${emp.isActive ? '' : 'opacity-60'}`}>
+                <div>
+                  <div className="font-bold text-slate-100 text-sm">{emp.name}</div>
+                  <div className="text-[11px] text-slate-400">كاشير · {emp.isActive ? 'نشط' : 'موقوف'}</div>
+                </div>
+                <div className="flex gap-2">
+                  <Button variant="secondary" size="sm" onClick={() => openEditModal(emp)}>تعديل</Button>
+                  <Button variant="ghost" size="sm" onClick={() => toggleStatus(emp)}>{emp.isActive ? 'إيقاف' : 'تنشيط'}</Button>
+                </div>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
 
       {/* Add / Edit Employee Modal */}
       <Modal

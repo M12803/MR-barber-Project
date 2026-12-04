@@ -2,10 +2,11 @@ import { dbStorage } from '../lib/db/storage';
 import { ShopExpense } from '../types';
 import { generateId, isToday } from '../lib/utils';
 import { maxSeq } from '../lib/seq';
+import { requireKnownActor, RoleActor } from '../lib/permissions';
 
 export const expenseService = {
   recordExpense(
-    recordedByUserId: string,
+    actor: (RoleActor & { id?: string; displayName?: string }) | null | undefined,
     recordedByName: string,
     itemName: string,
     amount: number,
@@ -13,6 +14,10 @@ export const expenseService = {
     category?: string,
     notes?: string
   ): ShopExpense {
+    requireKnownActor(actor);
+    if (!Number.isFinite(amount) || amount === 0) throw new Error('مبلغ المصروف غير صحيح');
+    if (!itemName.trim()) throw new Error('اسم المصروف مطلوب');
+    const recordedByUserId = actor!.id || '';
     const db = dbStorage.getDb();
     if (!Array.isArray(db.expenses)) {
       dbStorage.updateDb(d => {

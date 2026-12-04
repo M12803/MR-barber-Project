@@ -199,3 +199,12 @@ export function getServicePrice(
   const o = employeeId ? service.employeePrices?.[employeeId] : undefined;
   return typeof o === 'number' && o >= 0 ? o : service.defaultPrice;
 }
+
+const pad2 = (n: number) => String(n).padStart(2, '0');
+/** Local calendar day (YYYY-MM-DD) of a timestamp: the same day boundary isToday() uses. */
+export function localDateKey(iso: string): string {
+  const d = new Date(iso);
+  if (isNaN(d.getTime())) return '';
+  return `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}`;
+}
+export const localMonthKey = (iso: string): string => localDateKey(iso).slice(0, 7);

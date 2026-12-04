@@ -2,6 +2,8 @@ import { dbStorage } from '../lib/db/storage';
 import { CustomerOperation, DatabaseSchema, User } from '../types';
 import { maxSeq } from '../lib/seq';
 import { generateId, isToday, getServicePrice } from '../lib/utils';
+import { requireAdmin } from '../lib/permissions';
+import { writeAudit } from './trashService';
 
 type Actor = (Pick<User, 'role'> & Partial<Pick<User, 'employeeId' | 'displayName'>>) | null | undefined;
 
@@ -82,21 +84,30 @@ export const operationService = {
     );
   },
 
+  /** Admin edit. The old values are kept in the audit log (who, when, old and new); nothing is silently overwritten. */
   updateOperationByAdmin(
+    actor: Actor,
     id: string,
     serviceName: string,
     amount: number,
     adminNote: string
   ): void {
+    requireAdmin(actor);
+    if (!Number.isFinite(amount) || amount <= 0) throw new Error('المبلغ غير صحيح');
+    if (!serviceName.trim()) throw new Error('اسم الخدمة مطلوب');
+    if (!dbStorage.getDb().operations.some(o => o.id === id)) throw new Error('العملية غير موجودة');
     dbStorage.updateDb(d => {
-      const op = d.operations.find(o => o.id === id);
-      if (op) {
-        op.serviceName = serviceName;
-        op.amount = amount;
-        op.isModifiedByAdmin = true;
-        op.adminModificationNote = adminNote || `تعديل بواسطة الإدارة في ${new Date().toLocaleTimeString('ar-EG')}`;
-      }
+      const op = d.operations.find(o => o.id === id)!;
+      writeAudit(
+        d,
+        { role: 'ADMIN', id: (actor as any)?.id, displayName: actor?.displayName },
+        'EDIT_OPERATION',
+        `${op.operationNumber}: ${op.serviceName} ${op.amount} -> ${serviceName.trim()} ${amount}${adminNote ? ` (${adminNote})` : ''}`
+      );
+      op.serviceName = serviceName.trim();
+      op.amount = amount;
+      op.isModifiedByAdmin = true;
+      op.adminModificationNote = adminNote || `تعديل بواسطة الإدارة في ${new Date().toLocaleTimeString('ar-EG')}`;
     });
   },
-
 };

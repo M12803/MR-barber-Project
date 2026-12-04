@@ -1,3 +1,4 @@
+import { isValidRole } from '../lib/permissions';
 import React, { createContext, useContext, useState, useEffect, ReactNode } from 'react';
 import { User, DatabaseSchema, ShiftLog } from '../types';
 import { dbStorage } from '../lib/db/storage';
@@ -59,6 +60,9 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
     if (!user.isActive) {
       return { success: false, error: 'هذا الحساب معطل حالياً' };
     }
+    if (!isValidRole(user.role)) {
+      return { success: false, error: 'نوع الحساب غير معروف، تواصل مع الأدمن' };
+    }
     if (user.pinCode !== pin) {
       return { success: false, error: 'رمز الدخول (PIN) غير صحيح' };
     }
@@ -84,7 +88,7 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
     let user: User | undefined;
     if (targetUserId) {
       const target = currentDb.users.find(u => u.id === targetUserId);
-      if (!target || !target.isActive) {
+      if (!target || !target.isActive || !isValidRole(target.role)) {
         return { success: false, error: 'هذا الحساب غير متوفر أو معطل حالياً' };
       }
       if (target.pinCode !== cleanPin) {
@@ -92,7 +96,7 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
       }
       user = target;
     } else {
-      user = currentDb.users.find(u => u.pinCode === cleanPin && u.isActive);
+      user = currentDb.users.find(u => u.pinCode === cleanPin && u.isActive && isValidRole(u.role));
       if (!user) {
         return { success: false, error: 'رمز الدخول (PIN) غير مسجل' };
       }
