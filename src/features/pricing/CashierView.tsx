@@ -1,8 +1,7 @@
 import React, { useState } from 'react';
 import { useApp } from '../../context/AppContext';
 import { formatCurrency, getServicePrice, soundFx } from '../../lib/utils';
-import { operationService } from '../../services/operationService';
-import { productService } from '../../services/productService';
+import { checkoutInvoice } from '../../services/invoiceService';
 import { Button } from '../../components/ui/Button';
 import { Plus, Trash2, Receipt } from 'lucide-react';
 
@@ -14,6 +13,7 @@ interface Line {
   itemId: string;
   qty: string;
   price: string;
+  edited?: boolean; // the admin typed this price by hand: keep it when the employee changes
 }
 
 /**
@@ -65,7 +65,7 @@ export const CashierView: React.FC = () => {
     setLines(ls =>
       ls.map(l => {
         const sv = l.kind === 'service' ? db.services.find(x => x.id === l.itemId) : undefined;
-        return sv ? { ...l, price: String(getServicePrice(sv, empId)) } : l;
+        return sv && !l.edited ? { ...l, price: String(getServicePrice(sv, empId)) } : l;
       })
     );
   };
@@ -77,38 +77,23 @@ export const CashierView: React.FC = () => {
     setDone('');
     if (!employeeId) return alert('اختر الموظف');
     if (lines.length === 0) return alert('أضف بنداً واحداً على الأقل');
-    // Validate everything first so an invoice is never half-recorded
-    for (const l of lines) {
-      const price = Number(l.price);
-      if (!l.itemId || l.price.trim() === '' || !Number.isFinite(price) || price < 0) return alert('راجع البنود: اختر الصنف وحدد سعراً صحيحاً');
-      if (l.kind === 'service' && !(price > 0)) return alert('سعر الخدمة غير محدد');
-      if (l.kind === 'product') {
-        const q = Number(l.qty);
-        const p = db.products.find(x => x.id === l.itemId);
-        if (!p || !Number.isInteger(q) || q <= 0) return alert('الكمية يجب أن تكون عدداً صحيحاً أكبر من صفر');
-        const same = lines.filter(x => x.kind === 'product' && x.itemId === l.itemId).reduce((t, x) => t + (Number(x.qty) || 0), 0);
-        if (same > p.stock) return alert(`الكمية المتاحة من (${p.name}) هي ${p.stock} فقط`);
-      }
-    }
-    const empName = db.employees.find(x => x.id === employeeId)?.name || '';
-    const note = [customer.trim() && `العميل: ${customer.trim()}`, notes.trim()].filter(Boolean).join(' - ');
-    const actor = { userId: currentUser.id, name: currentUser.displayName };
+    let result: { total: number };
     try {
-      for (const l of lines) {
-        if (l.kind === 'service') {
-          operationService.addServiceSale(currentUser, employeeId, l.itemId, note, Number(l.price));
-        } else {
-          productService.sell(l.itemId, Number(l.qty), Number(l.price), actor, customer, [`الموظف: ${empName}`, notes.trim()].filter(Boolean).join(' - '));
-        }
-      }
+      // All-or-nothing: either the whole invoice is saved in one write, or nothing is.
+      result = checkoutInvoice(
+        currentUser,
+        employeeId,
+        lines.map(l => ({ kind: l.kind, itemId: l.itemId, quantity: l.kind === 'product' ? Number(l.qty) : 1, price: Number(l.price) })),
+        customer,
+        notes
+      );
     } catch (err) {
       alert((err as Error).message);
-      refreshDb();
       return;
     }
     soundFx.playSuccess();
     soundFx.playCash();
-    setDone(`تم تسجيل الفاتورة بإجمالي ${formatCurrency(total)}`);
+    setDone(`تم تسجيل الفاتورة بإجمالي ${formatCurrency(result.total)}`);
     setLines([serviceLine(employeeId)]);
     setCustomer('');
     setNotes('');
@@ -156,7 +141,7 @@ export const CashierView: React.FC = () => {
               {l.kind === 'product' && (
                 <input type="number" min="1" title="الكمية" className={inputCls + ' w-16 font-mono'} value={l.qty} onChange={e => setLine(i, { qty: e.target.value })} />
               )}
-              <input type="number" min="0" title="السعر" className={inputCls + ' w-24 font-mono'} value={l.price} onChange={e => setLine(i, { price: e.target.value })} />
+              <input type="number" min="0" title="السعر" className={inputCls + ' w-24 font-mono'} value={l.price} onChange={e => setLine(i, { price: e.target.value, edited: true })} />
               <button type="button" onClick={() => setLines(ls => ls.filter((_, k) => k !== i))} className="text-red-400 px-1" title="حذف البند">
                 <Trash2 className="w-4 h-4" />
               </button>

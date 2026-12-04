@@ -1,5 +1,5 @@
 import { dbStorage } from '../lib/db/storage';
-import { Product, StockMovement, StockMovementType } from '../types';
+import { DatabaseSchema, Product, StockMovement, StockMovementType } from '../types';
 import { generateId, isToday } from '../lib/utils';
 
 interface Actor {
@@ -17,6 +17,49 @@ export function sumProductSales(list: StockMovement[]): number {
 /** Cash that left the shared drawer for product purchases (non-voided). */
 export function sumProductPurchases(list: StockMovement[]): number {
   return list.filter(m => live(m) && m.type === 'PURCHASE').reduce((s, m) => s + m.total, 0);
+}
+
+/**
+ * Build (validate, but do not store) a product SALE movement. `pendingQty` is the quantity of this
+ * product already sold earlier in the same write, so several lines cannot oversell together.
+ */
+export function buildSaleMovement(
+  db: DatabaseSchema,
+  productId: string,
+  quantity: number,
+  unitPrice: number,
+  actor: Actor,
+  partyName: string | undefined,
+  notes: string | undefined,
+  index = 0,
+  pendingQty = 0
+): StockMovement {
+  if (!Number.isFinite(quantity) || quantity <= 0 || !Number.isInteger(quantity)) {
+    throw new Error('الكمية يجب أن تكون عدداً صحيحاً أكبر من صفر');
+  }
+  if (!Number.isFinite(unitPrice) || unitPrice <= 0) throw new Error('سعر البضاعة يجب أن يكون أكبر من صفر');
+  const product = db.products.find(p => p.id === productId);
+  if (!product) throw new Error('المنتج غير موجود');
+  if (!product.isActive) throw new Error('هذا المنتج متوقف');
+  if (product.stock - pendingQty - quantity < 0) {
+    throw new Error(`الكمية المتاحة من (${product.name}) هي ${product.stock - pendingQty} فقط`);
+  }
+  return {
+    id: generateId('stk'),
+    movementNumber: `STK-${String((db.stockMovements?.length || 0) + index + 1).padStart(4, '0')}`,
+    type: 'SALE',
+    productId: product.id,
+    productName: product.name,
+    quantity,
+    signedQuantity: -quantity,
+    unitPrice,
+    total: quantity * unitPrice,
+    partyName: partyName?.trim() || undefined,
+    notes: notes?.trim() || undefined,
+    recordedByUserId: actor.userId,
+    recordedByName: actor.name,
+    createdAt: new Date().toISOString(),
+  };
 }
 
 export const productService = {

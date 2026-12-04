@@ -1,72 +1,66 @@
 import { dbStorage } from '../lib/db/storage';
-import { CustomerOperation, User } from '../types';
+import { CustomerOperation, DatabaseSchema, User } from '../types';
 import { generateId, isToday, getServicePrice } from '../lib/utils';
 
+type Actor = Pick<User, 'role'> | null | undefined;
+
+/**
+ * Build (validate, but do not store) the record for a sale of a LISTED service. The price comes from
+ * the list (the employee's own price if the admin set one, otherwise the base price) and is copied
+ * into the record as a snapshot. Only an admin may pass a different amount. This is the single
+ * place that enforces the price rule; nothing else creates an operation.
+ * `index` is how many operations are being added in the same write (for numbering).
+ */
+export function buildServiceSale(
+  db: DatabaseSchema,
+  actor: Actor,
+  employeeId: string,
+  serviceId: string,
+  notes?: string,
+  amountOverride?: number,
+  index = 0
+): CustomerOperation {
+  if (!actor) throw new Error('غير مسموح');
+  const employee = db.employees.find(e => e.id === employeeId);
+  if (!employee) throw new Error('الموظف غير موجود');
+  const service = db.services.find(s => s.id === serviceId);
+  if (!service || service.isActive === false) throw new Error('الخدمة غير متاحة');
+  const listPrice = getServicePrice(service, employeeId);
+  let amount = listPrice;
+  if (amountOverride !== undefined && amountOverride !== listPrice) {
+    if (actor.role !== 'ADMIN') throw new Error('السعر يحدده الأدمن فقط');
+    if (!Number.isFinite(amountOverride) || amountOverride <= 0) throw new Error('السعر غير صحيح');
+    amount = amountOverride;
+  }
+  if (!(amount > 0)) throw new Error('سعر الخدمة غير محدد');
+  return {
+    id: generateId('op'),
+    operationNumber: `OP-${db.operations.length + index + 1001}`,
+    employeeId: employee.id,
+    employeeName: employee.name,
+    serviceName: service.name,
+    serviceId: service.id,
+    listPrice,
+    amount,
+    notes: notes?.trim() || undefined,
+    createdAt: new Date().toISOString(),
+  };
+}
+
 export const operationService = {
-  /**
-   * Record a sale of a LISTED service. The price comes from the list (the employee's own price if
-   * the admin set one, otherwise the base price) and is copied into the record as a snapshot.
-   * Only an admin may pass a different amount; for anyone else a custom amount is rejected here.
-   */
+  /** Record one listed-service sale in a single write. */
   addServiceSale(
-    actor: Pick<User, 'role'> | null | undefined,
+    actor: Actor,
     employeeId: string,
     serviceId: string,
     notes?: string,
     amountOverride?: number
   ): CustomerOperation {
-    if (!actor) throw new Error('غير مسموح');
-    const db = dbStorage.getDb();
-    const service = db.services.find(s => s.id === serviceId);
-    if (!service || service.isActive === false) throw new Error('الخدمة غير متاحة');
-    const listPrice = getServicePrice(service, employeeId);
-    let amount = listPrice;
-    if (amountOverride !== undefined && amountOverride !== listPrice) {
-      if (actor.role !== 'ADMIN') throw new Error('السعر يحدده الأدمن فقط');
-      if (!Number.isFinite(amountOverride) || amountOverride <= 0) throw new Error('السعر غير صحيح');
-      amount = amountOverride;
-    }
-    if (!(amount > 0)) throw new Error('سعر الخدمة غير محدد');
-    const op = this.addOperation(employeeId, service.name, amount, notes);
+    const op = buildServiceSale(dbStorage.getDb(), actor, employeeId, serviceId, notes, amountOverride);
     dbStorage.updateDb(d => {
-      const o = d.operations.find(x => x.id === op.id);
-      if (o) {
-        o.serviceId = service.id;
-        o.listPrice = listPrice;
-      }
+      d.operations.unshift(op);
     });
-    return { ...op, serviceId: service.id, listPrice };
-  },
-
-  addOperation(
-    employeeId: string,
-    serviceName: string,
-    amount: number,
-    notes?: string
-  ): CustomerOperation {
-    const db = dbStorage.getDb();
-    const employee = db.employees.find(e => e.id === employeeId);
-    if (!employee) throw new Error('الموظف غير موجود');
-
-    const nextNumber = db.operations.length + 1001;
-    const operationNumber = `OP-${nextNumber}`;
-
-    const newOp: CustomerOperation = {
-      id: generateId('op'),
-      operationNumber,
-      employeeId: employee.id,
-      employeeName: employee.name,
-      serviceName,
-      amount,
-      notes: notes?.trim() || undefined,
-      createdAt: new Date().toISOString(),
-    };
-
-    dbStorage.updateDb(d => {
-      d.operations.unshift(newOp);
-    });
-
-    return newOp;
+    return op;
   },
 
   getAll(): CustomerOperation[] {

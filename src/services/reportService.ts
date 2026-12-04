@@ -126,13 +126,20 @@ export const reportService = {
     const totalRevenue = filteredOps.reduce((s, o) => s + o.amount, 0);
 
     // Service breakdown
-    const serviceCounts: Record<string, { count: number; total: number }> = {};
+    // Grouped by serviceId when the sale has one (so a renamed service stays one row, labelled with
+    // its current name); older sales without an id are grouped by their saved name.
+    const byKey: Record<string, { label: string; count: number; total: number }> = {};
     filteredOps.forEach(op => {
-      if (!serviceCounts[op.serviceName]) {
-        serviceCounts[op.serviceName] = { count: 0, total: 0 };
-      }
-      serviceCounts[op.serviceName].count += 1;
-      serviceCounts[op.serviceName].total += op.amount;
+      const key = op.serviceId ? `id:${op.serviceId}` : `name:${op.serviceName}`;
+      const label = (op.serviceId && db.services.find(s => s.id === op.serviceId)?.name) || op.serviceName;
+      if (!byKey[key]) byKey[key] = { label, count: 0, total: 0 };
+      byKey[key].count += 1;
+      byKey[key].total += op.amount;
+    });
+    const serviceCounts: Record<string, { count: number; total: number }> = {};
+    Object.values(byKey).forEach(v => {
+      const cur = serviceCounts[v.label] || { count: 0, total: 0 };
+      serviceCounts[v.label] = { count: cur.count + v.count, total: cur.total + v.total };
     });
 
     // Filter advances by period
