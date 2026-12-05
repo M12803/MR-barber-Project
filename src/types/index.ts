@@ -161,7 +161,7 @@ export interface StockMovement {
 }
 
 /** Nothing is ever hard-deleted: a "deleted" record moves here with who/when, and can be restored. */
-export type TrashKind = 'operation' | 'advance' | 'expense' | 'service';
+export type TrashKind = 'operation' | 'advance' | 'expense' | 'service' | 'product';
 export interface TrashItem {
   id: string;
   kind: TrashKind;

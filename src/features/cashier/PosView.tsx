@@ -47,6 +47,13 @@ export const PosView: React.FC<{ mode?: 'service' | 'goods' }> = ({ mode = 'serv
     return () => clearInterval(t);
   }, []);
 
+  useEffect(() => {
+    setEmployeeId(ownEmployee);
+    setLines([]);
+    setSaved(null);
+    setErr('');
+  }, [currentUser?.id, mode]);
+
   const nextNumber = useMemo(() => {
     const n = listInvoices(db).reduce((m, i) => Math.max(m, Number(i.invoiceNumber.replace(/\D/g, '')) || 0), 0) + 1;
     return `INV-${String(n).padStart(4, '0')}`;
@@ -165,7 +172,7 @@ export const PosView: React.FC<{ mode?: 'service' | 'goods' }> = ({ mode = 'serv
       <PageHeader icon={<FilePlus2 className="w-5 h-5" />} title={goods ? 'بيع منتجات' : 'فاتورة جديدة'} subtitle={goods ? 'فاتورة بيع منتجات مستقلة · اختر المنتج ليُضاف، والبيع ينقص المخزون ويدخل الدرج' : 'فاتورة خدمات حلاقة · اختر الموظف ثم اضغط على الخدمة لإضافتها'} />
 
       {/* invoice data */}
-      <div className="bg-dark-900 border border-dark-800 rounded-2xl p-4 grid grid-cols-[170px_1fr_260px_200px] gap-5 items-start">
+      <div className="bg-dark-900 border border-dark-800 rounded-2xl p-4 grid grid-cols-1 lg:grid-cols-[170px_1fr_240px_180px] gap-5 items-start">
         <div>
           <span className="text-[11px] text-slate-400 font-bold">رقم الفاتورة</span>
           <p className="font-mono font-black text-gold-300 text-lg mt-1">{nextNumber}</p>
@@ -197,7 +204,7 @@ export const PosView: React.FC<{ mode?: 'service' | 'goods' }> = ({ mode = 'serv
         </div>
       </div>
 
-      <div className="grid grid-cols-[330px_1fr_310px] gap-4 items-start">
+      <div className="grid grid-cols-1 xl:grid-cols-[310px_1fr_290px] gap-4 items-start">
         {/* catalog (right in RTL) */}
         <div className="bg-dark-900 border border-dark-800 rounded-2xl p-4 space-y-3">
           <div className="flex items-center gap-2 text-sm font-black text-gold-300 bg-gold-500/10 border border-gold-500/30 rounded-xl h-11 px-4">
@@ -232,7 +239,11 @@ export const PosView: React.FC<{ mode?: 'service' | 'goods' }> = ({ mode = 'serv
                   </button>
                 );
               })}
-            {((!goods && shownServices.length === 0) || (goods && shownProducts.length === 0)) && <p className="text-xs text-slate-500 text-center py-6">لا توجد نتائج</p>}
+            {((!goods && shownServices.length === 0) || (goods && shownProducts.length === 0)) && (
+              <p className="text-xs text-slate-500 text-center py-6">
+                {goods && products.length === 0 ? 'لا توجد منتجات مفعلة في المخزون حالياً' : 'لا توجد نتائج'}
+              </p>
+            )}
           </div>
         </div>
 

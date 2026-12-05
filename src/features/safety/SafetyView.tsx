@@ -8,7 +8,7 @@ import { formatDateTime } from '../../lib/utils';
 import { Button } from '../../components/ui/Button';
 import { ShieldCheck, RotateCcw, Download, Archive } from 'lucide-react';
 
-const kindLabel: Record<string, string> = { operation: 'عملية', advance: 'سلفة', expense: 'مصروف', service: 'خدمة' };
+const kindLabel: Record<string, string> = { operation: 'عملية', advance: 'سلفة', expense: 'مصروف', service: 'خدمة', product: 'منتج' };
 const reasonLabel: Record<string, string> = { auto: 'تلقائية', 'pre-reset': 'قبل تصفير', 'pre-restore': 'قبل استعادة', manual: 'يدوية' };
 
 /** Admin-only: restore deleted items, automatic backups, off-device copy, and the audit trail. */

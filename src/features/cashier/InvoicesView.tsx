@@ -46,7 +46,7 @@ export const InvoicesView: React.FC = () => {
         </div>
         <select className={inputCls + ' !w-48'} value={emp} onChange={e => setEmp(e.target.value)}>
           <option value="">كل الموظفين</option>
-          {staffOf(db).filter(e => e.jobRole !== 'CASHIER').map(e => <option key={e.id} value={e.id}>{e.name}</option>)}
+          {staffOf(db).map(e => <option key={e.id} value={e.id}>{e.name}</option>)}
         </select>
         <div className="flex bg-dark-850 border border-dark-700 rounded-xl p-1 text-xs font-bold">
           {([['today', 'اليوم'], ['month', 'هذا الشهر'], ['all', 'كل الفواتير']] as const).map(([id, l]) => (
@@ -103,14 +103,16 @@ export const InvoicesView: React.FC = () => {
               <table className="w-full">
                 <tbody className="divide-y divide-dark-800">
                   {open.lines.filter(l => l.kind === 'product').map((l, idx) => {
-                    const left = l.movementId ? l.quantity - returnedQty(db, l.movementId) : 0;
+                    const mv = l.movementId ? (db.stockMovements || []).find(m => m.id === l.movementId) : undefined;
+                    const isVoided = mv?.isVoided === true;
+                    const left = l.movementId && !isVoided ? l.quantity - returnedQty(db, l.movementId) : 0;
                     return (
-                      <tr key={idx}>
+                      <tr key={idx} className={isVoided ? 'opacity-50 line-through' : ''}>
                         <td className="py-2 font-bold text-slate-100">{l.name}</td>
                         <td className="font-mono text-slate-400">× {l.quantity}</td>
                         <td className="font-mono text-slate-300">{formatCurrency(l.amount)}</td>
-                        <td className="text-slate-400">{l.quantity - left > 0 ? `مرتجع ${l.quantity - left}` : ''}</td>
-                        <td className="text-left">{canReturn && l.movementId && left > 0 && <Button size="sm" variant="outline-gold" onClick={() => doReturn(l.movementId!, left, l.name)}>إرجاع</Button>}</td>
+                        <td className="text-slate-400">{isVoided ? 'ملغاة' : l.quantity - left > 0 ? `مرتجع ${l.quantity - left}` : ''}</td>
+                        <td className="text-left">{canReturn && l.movementId && !isVoided && left > 0 && <Button size="sm" variant="outline-gold" onClick={() => doReturn(l.movementId!, left, l.name)}>إرجاع</Button>}</td>
                       </tr>
                     );
                   })}

@@ -2,7 +2,7 @@ import { maxSeq } from '../lib/seq';
 import { dbStorage } from '../lib/db/storage';
 import { DatabaseSchema, Product, StockMovement, StockMovementType, UserRole } from '../types';
 import { generateId, isToday } from '../lib/utils';
-import { writeAudit } from './trashService';
+import { trashService, writeAudit } from './trashService';
 import { requireAdmin } from '../lib/permissions';
 import { requireStockDesk } from './modeGuard';
 
@@ -162,14 +162,36 @@ export const productService = {
 
   updateProduct(role: { role?: UserRole } | null | undefined, id: string, patch: Partial<Pick<Product, 'name' | 'salePrice' | 'lowStockThreshold' | 'isActive'>>): void {
     requireAdmin(role);
+    const db = dbStorage.getDb();
+    const target = db.products.find(x => x.id === id);
+    if (!target) throw new Error('المنتج غير موجود');
+    if (patch.name !== undefined) {
+      const clean = patch.name.trim();
+      if (!clean) throw new Error('اسم المنتج مطلوب');
+      if (db.products.some(x => x.id !== id && x.isActive && x.name.trim() === clean)) {
+        throw new Error('يوجد منتج بنفس الاسم بالفعل');
+      }
+    }
+    if (patch.salePrice !== undefined && (!Number.isFinite(patch.salePrice) || patch.salePrice < 0)) {
+      throw new Error('سعر البيع غير صحيح');
+    }
+    if (patch.lowStockThreshold !== undefined && (!Number.isFinite(patch.lowStockThreshold) || patch.lowStockThreshold < 0)) {
+      throw new Error('حد التنبيه غير صحيح');
+    }
     dbStorage.updateDb(d => {
       const p = d.products.find(x => x.id === id);
       if (!p) return;
-      if (patch.name !== undefined && patch.name.trim()) p.name = patch.name.trim();
-      if (patch.salePrice !== undefined && patch.salePrice >= 0) p.salePrice = patch.salePrice;
-      if (patch.lowStockThreshold !== undefined && patch.lowStockThreshold >= 0) p.lowStockThreshold = patch.lowStockThreshold;
+      if (patch.name !== undefined) p.name = patch.name.trim();
+      if (patch.salePrice !== undefined) p.salePrice = patch.salePrice;
+      if (patch.lowStockThreshold !== undefined) p.lowStockThreshold = patch.lowStockThreshold;
       if (patch.isActive !== undefined) p.isActive = patch.isActive;
     });
+  },
+
+  /** Admin-only: soft-delete a product by moving it to the trash (restorable from Safety). */
+  deleteProduct(role: { role?: UserRole; id?: string; displayName?: string } | null | undefined, id: string, note?: string): void {
+    requireAdmin(role);
+    trashService.void({ role: role!.role!, id: role?.id, displayName: role?.displayName }, 'product', id, note);
   },
 
   /** Single entry point that changes stock. Validates, then writes stock + ledger row atomically. */
