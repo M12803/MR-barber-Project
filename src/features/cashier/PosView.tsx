@@ -36,7 +36,6 @@ export const PosView: React.FC<{ mode?: 'service' | 'goods' }> = ({ mode = 'serv
   const [employeeId, setEmployeeId] = useState(ownEmployee);
   const [customer, setCustomer] = useState('');
   const [notes, setNotes] = useState('');
-  const [discount, setDiscount] = useState('');
   const [lines, setLines] = useState<Line[]>([]);
   const [tab, setTab] = useState<'service' | 'product'>(goods ? 'product' : 'service');
   const [q, setQ] = useState('');
@@ -94,8 +93,7 @@ export const PosView: React.FC<{ mode?: 'service' | 'goods' }> = ({ mode = 'serv
   const servicesTotal = lines.filter(l => l.kind === 'service').reduce((t, l) => t + amount(l), 0);
   const goodsTotal = lines.filter(l => l.kind === 'product').reduce((t, l) => t + amount(l), 0);
   const gross = servicesTotal + goodsTotal;
-  const disc = isAdmin ? Math.max(0, Number(discount) || 0) : 0;
-  const net = gross - disc;
+  const net = gross;
   const canSubmit = !!employeeId && lines.length > 0;
 
   const submit = () => {
@@ -109,7 +107,6 @@ export const PosView: React.FC<{ mode?: 'service' | 'goods' }> = ({ mode = 'serv
         lines.map(l => ({ kind: l.kind, itemId: l.itemId, quantity: l.qty, price: Number(l.price), employeeId: l.employeeId || undefined })),
         customer,
         notes,
-        { discount: disc }
       );
       soundFx.playSuccess();
       soundFx.playCash();
@@ -118,7 +115,6 @@ export const PosView: React.FC<{ mode?: 'service' | 'goods' }> = ({ mode = 'serv
       setLines([]);
       setCustomer('');
       setNotes('');
-      setDiscount('');
     } catch (e) {
       setErr((e as Error).message);
     }
@@ -312,14 +308,6 @@ export const PosView: React.FC<{ mode?: 'service' | 'goods' }> = ({ mode = 'serv
           <h3 className="text-sm font-black text-slate-100">ملخص الفاتورة</h3>
           <SumRow l="إجمالي الخدمات" v={formatCurrency(servicesTotal)} />
           <SumRow l="إجمالي المنتجات" v={formatCurrency(goodsTotal)} />
-          {isAdmin ? (
-            <label className="flex items-center justify-between gap-3 text-sm">
-              <span className="text-slate-400">الخصم</span>
-              <input type="number" min="0" step="any" className="w-[110px] bg-dark-850 border border-dark-700 rounded-lg h-9 px-2 text-center font-mono text-slate-100" placeholder="0" value={discount} onChange={e => setDiscount(e.target.value)} />
-            </label>
-          ) : (
-            <div className="flex items-center justify-between text-sm"><span className="text-slate-400">الخصم</span><span className="text-[11px] text-slate-500 flex items-center gap-1"><Lock className="w-3 h-3" />بصلاحية الأدمن</span></div>
-          )}
           <div className="border-t border-dark-700 pt-3">
             <span className="text-xs text-slate-400 font-bold">إجمالي الفاتورة</span>
             <p className="text-4xl font-black font-mono text-gold-300 mt-1">{formatCurrency(net)}</p>

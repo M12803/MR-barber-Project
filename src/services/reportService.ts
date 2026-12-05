@@ -61,18 +61,6 @@ export interface PeriodReport {
   employeeRanking: EmployeeReportItem[];
 }
 
-/**
- * Discounts given on invoices, taken off the drawer. A discount counts only while the invoice still has a
- * live sale or goods row (so voiding the whole invoice also removes its discount).
- */
-export function invoiceDiscounts(db: { invoices?: Array<{ id: string; discount?: number; createdAt: string }>; operations: Array<{ invoiceId?: string }>; stockMovements?: Array<{ invoiceId?: string; isVoided?: boolean }> }, when: (iso: string) => boolean = () => true): number {
-  return (db.invoices || []).reduce((t, inv) => {
-    if (!inv.discount || !when(inv.createdAt)) return t;
-    const live = db.operations.some(o => o.invoiceId === inv.id) || (db.stockMovements || []).some(m => m.invoiceId === inv.id && !m.isVoided);
-    return live ? t + inv.discount : t;
-  }, 0);
-}
-
 type Period = 'today' | 'week' | 'month' | 'all';
 
 /** Only advances the admin approved (or the cashier/admin handed out) count as cash out of the drawer. */
@@ -119,7 +107,7 @@ export const reportService = {
     // Product sales go IN the same drawer, product purchases come OUT of it
     const drawerNetCash =
       allRevenue - allAdvancesTaken + allAdvancesRepaid - allExpenses +
-      sumProductSales(allMovements) - sumProductPurchases(allMovements) - invoiceDiscounts(db);
+      sumProductSales(allMovements) - sumProductPurchases(allMovements);
     const todayMovements = allMovements.filter(m => isToday(m.createdAt));
 
     return {
@@ -173,7 +161,7 @@ export const reportService = {
     const productSales = sumProductSales(filteredMovements);
     const productPurchases = sumProductPurchases(filteredMovements);
     const drawerNetMovement =
-      totalRevenue - totalAdvancesTaken + totalAdvancesRepaid - totalExpenses + productSales - productPurchases - invoiceDiscounts(db, iso => inPeriod(iso, period, now));
+      totalRevenue - totalAdvancesTaken + totalAdvancesRepaid - totalExpenses + productSales - productPurchases;
 
     // Employee ranking & performance
     const employeeRanking: EmployeeReportItem[] = db.employees.filter(e => e.jobRole !== 'CASHIER').map(emp => {
@@ -396,7 +384,7 @@ export const reportService = {
       const dayMoves = (db.stockMovements || []).filter(m => m.createdAt && localDateKey(m.createdAt) === dStr);
       const productSales = sumProductSales(dayMoves);
       const productPurchases = sumProductPurchases(dayMoves);
-      const netDrawerCash = revenue - advancesTaken + advancesRepaid - expenses + productSales - productPurchases - invoiceDiscounts(db, iso => localDateKey(iso) === dStr);
+      const netDrawerCash = revenue - advancesTaken + advancesRepaid - expenses + productSales - productPurchases;
 
       // Group by employee for this date
       const empMap: Record<string, { name: string; clientsCount: number; revenue: number; seen: Set<string> }> = {};

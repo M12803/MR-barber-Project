@@ -70,6 +70,7 @@ export class StorageEngine {
     if (!Array.isArray(parsed.trash)) parsed.trash = [];
     if (!Array.isArray(parsed.auditLog)) parsed.auditLog = [];
     if (!Array.isArray(parsed.invoices)) parsed.invoices = [];
+    stripLegacyDiscount(parsed.invoices);
     if (!Array.isArray(parsed.advances)) parsed.advances = [];
     if (!Array.isArray(parsed.services)) parsed.services = JSON.parse(JSON.stringify(INITIAL_DATABASE.services));
     return true;
@@ -255,6 +256,7 @@ export class StorageEngine {
     db.trash = Array.isArray(parsed.trash) ? parsed.trash : [];
     db.auditLog = Array.isArray(parsed.auditLog) ? parsed.auditLog : [];
     db.invoices = Array.isArray(parsed.invoices) ? parsed.invoices : [];
+    stripLegacyDiscount(db.invoices || []);
     delete (db as any).exportedAt;
     return { db };
   }
@@ -346,3 +348,13 @@ export class StorageEngine {
 }
 
 export const dbStorage = StorageEngine.getInstance();
+
+/** Discounts no longer exist. An older invoice that carried one is shown at the sum of its lines, with no discount left behind. */
+function stripLegacyDiscount(list: any[]): void {
+  for (const inv of list) {
+    if (inv && typeof inv === 'object' && 'discount' in inv) {
+      if (Number(inv.discount) > 0 && Number.isFinite(inv.net)) inv.net += Number(inv.discount);
+      delete inv.discount;
+    }
+  }
+}

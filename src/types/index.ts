@@ -212,8 +212,6 @@ export interface Invoice {
   servicesTotal: number;
   goodsTotal: number;
   purchasesTotal: number;
-  /** Admin-only discount, taken off the cash that enters the drawer. */
-  discount?: number;
   /** Cash that entered (or, if negative, left) the drawer for this invoice. */
   net: number;
   /** Always cash today: every drawer entry is cash. */

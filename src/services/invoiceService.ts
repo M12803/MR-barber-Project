@@ -4,7 +4,7 @@ import { dbStorage } from '../lib/db/storage';
 import { DatabaseSchema, Invoice, InvoiceLineRecord, Product, StockMovement, User } from '../types';
 import { buildServiceSale } from './operationService';
 import { requireCashierDesk, requireAdmin } from '../lib/permissions';
-import { requireCashierMode, requireStockDesk } from './modeGuard';
+import { requireCashierMode, requireStockDesk, requireCashierRoleOpen } from './modeGuard';
 import { writeAudit } from './trashService';
 import { buildSaleMovement, buildPurchaseMovement, buildNewProduct } from './productService';
 
@@ -29,8 +29,7 @@ export function checkoutInvoice(
   employeeId: string,
   lines: InvoiceLine[],
   customerName?: string,
-  notes?: string,
-  opts?: { discount?: number }
+  notes?: string
 ): { total: number; lineCount: number; net: number; invoiceId: string; invoiceNumber: string } {
   if (lines.length && lines.every(l => l.kind === 'product')) {
     // product sale only: admin, cashier (cashier mode) or the barber himself (employee mode). Money goes to the drawer, not to his account.
@@ -50,11 +49,6 @@ export function checkoutInvoice(
   const stockNote = [`الموظف: ${employee.name}`, notes?.trim()].filter(Boolean).join(' - ');
   const mActor = { userId: actor!.id, name: actor!.displayName, role: actor!.role };
 
-  const discount = Number(opts?.discount || 0);
-  if (discount) {
-    requireAdmin(actor); // a discount lowers the cash that enters the drawer: admin only
-    if (!Number.isFinite(discount) || discount < 0) throw new Error('الخصم غير صحيح');
-  }
   const lineRecords: InvoiceLineRecord[] = [];
   const ops = [] as ReturnType<typeof buildServiceSale>[];
   const moves = [] as ReturnType<typeof buildSaleMovement>[];
@@ -102,7 +96,6 @@ export function checkoutInvoice(
     }
   }
 
-  if (discount > total) throw new Error('الخصم أكبر من إجمالي الفاتورة');
   const invId = generateId('inv');
   const seq = maxSeq([...db.operations.map(o => o.invoiceNumber), ...(db.invoices || []).map(i => i.invoiceNumber)]) + 1;
   const invoiceNumber = `INV-${String(seq).padStart(4, '0')}`;
@@ -128,8 +121,7 @@ export function checkoutInvoice(
     servicesTotal,
     goodsTotal: total - servicesTotal,
     purchasesTotal: spent,
-    discount: discount || undefined,
-    net: total - discount - spent,
+    net: total - spent,
     paymentMethod: 'CASH',
   };
 
@@ -146,7 +138,7 @@ export function checkoutInvoice(
       d.stockMovements.unshift(m);
     });
   });
-  return { total, lineCount: lines.length, net: total - discount - spent, invoiceId: invId, invoiceNumber };
+  return { total, lineCount: lines.length, net: total - spent, invoiceId: invId, invoiceNumber };
 }
 
 export interface PurchaseLine {
@@ -227,7 +219,7 @@ export function returnedQty(db: DatabaseSchema, saleMovementId: string): number 
 }
 
 /**
- * Product return, admin only. Gives back part or all of a sold product line: stock goes back up and the cash
+ * Product return, admin or cashier (never a barber). Gives back part or all of a sold product line: stock goes back up and the cash
  * leaves the drawer at the price the customer paid, in one write, linked to the original invoice. Services can never be returned.
  */
 export function returnProduct(
@@ -236,7 +228,8 @@ export function returnProduct(
   quantity: number,
   note?: string
 ): StockMovement {
-  requireAdmin(actor);
+  requireCashierDesk(actor); // admin or cashier; a barber can never return
+  requireCashierRoleOpen(actor);
   const db = dbStorage.getDb();
   const sale = (db.stockMovements || []).find(m => m.id === saleMovementId);
   if (!sale || sale.type !== 'SALE' || !sale.invoiceId) throw new Error('هذا البند ليس بيع منتج على فاتورة');
@@ -269,7 +262,7 @@ export function returnProduct(
   dbStorage.updateDb(d => {
     d.products.find(p => p.id === sale.productId)!.stock += quantity;
     d.stockMovements.unshift(mv);
-    writeAudit(d, { role: 'ADMIN', id: actor!.id, displayName: actor!.displayName }, 'RETURN_PRODUCT', `${mv.movementNumber} ${mv.productName} x${quantity} (${sale.movementNumber})`);
+    writeAudit(d, { role: actor!.role, id: actor!.id, displayName: actor!.displayName }, 'RETURN_PRODUCT', `${mv.movementNumber} ${mv.productName} x${quantity} (${sale.movementNumber})`);
   });
   return mv;
 }

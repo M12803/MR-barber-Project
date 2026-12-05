@@ -12,7 +12,7 @@ import { ReceiptPanel } from './Receipts';
 
 export const InvoicesView: React.FC = () => {
   const { db, currentUser, refreshDb } = useApp();
-  const isAdmin = currentUser?.role === 'ADMIN';
+  const canReturn = currentUser?.role === 'ADMIN' || currentUser?.role === 'CASHIER';
   const [msg, setMsg] = useState('');
   const returnsOf = (invId: string) => (db.stockMovements || []).filter(m => m.type === 'RETURN' && !m.isVoided && m.invoiceId === invId);
   const doReturn = (movementId: string, left: number, name: string) => {
@@ -109,7 +109,7 @@ export const InvoicesView: React.FC = () => {
                         <td className="font-mono text-slate-400">× {l.quantity}</td>
                         <td className="font-mono text-slate-300">{formatCurrency(l.amount)}</td>
                         <td className="text-slate-400">{l.quantity - left > 0 ? `مرتجع ${l.quantity - left}` : ''}</td>
-                        <td className="text-left">{isAdmin && l.movementId && left > 0 && <Button size="sm" variant="outline-gold" onClick={() => doReturn(l.movementId!, left, l.name)}>إرجاع</Button>}</td>
+                        <td className="text-left">{canReturn && l.movementId && left > 0 && <Button size="sm" variant="outline-gold" onClick={() => doReturn(l.movementId!, left, l.name)}>إرجاع</Button>}</td>
                       </tr>
                     );
                   })}

@@ -19,7 +19,6 @@ export const ReceiptSheet: React.FC<{ invoice: Invoice; kind: ReceiptKind; size:
   const thermal = size === '80';
   const t = (a: string, b: string) => (thermal ? a : b);
   const customer = kind === 'customer';
-  const discount = invoice.discount || 0;
   const gross = invoice.servicesTotal + invoice.goodsTotal;
   return (
     <div
@@ -99,7 +98,6 @@ export const ReceiptSheet: React.FC<{ invoice: Invoice; kind: ReceiptKind; size:
         {!customer && invoice.servicesTotal > 0 && <Row l="إجمالي الخدمات" v={money(invoice.servicesTotal)} />}
         {!customer && invoice.goodsTotal > 0 && <Row l="إجمالي المنتجات" v={money(invoice.goodsTotal)} />}
         <Row l="الإجمالي" v={money(gross)} />
-        <Row l="الخصم" v={money(discount)} />
         <div className="border-t-2 border-black pt-1.5 mt-1.5 flex items-baseline justify-between">
           <span className={cn('font-black', t('text-sm', 'text-lg'))}>الصافي</span>
           <span className={cn('font-mono font-black', t('text-lg', 'text-3xl'))}>{money(invoice.net)}</span>
