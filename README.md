@@ -1,161 +1,261 @@
-# 👑 MOHAMED RAMSHAN | MR BARBERS MANAGEMENT SYSTEM
-### نظام إدارة صالون محمد رمشان الفاخر للرجال — Offline-First POS & Enterprise ERP
+# MR Barbers
 
-<p align="center">
-  <img src="docs/banner.png" alt="MR Barbers" width="100%" />
-</p>
+A point-of-sale and shop management app for a single barber shop (Mohamed Ramadan Salon). It runs in the browser on one shop laptop, works without internet, and is fully in Arabic (right-to-left).
 
-<p align="center">
-  <b>EST. 2026 • CUT • STYLE • CONFIDENCE</b><br>
-  <i>نظام متكامل لإدارة صالونات الحلاقة الرجالية، مصمم بأحدث المعايير البرمجية ليعمل محلياً بالكامل بدون إنترنت وبأعلى درجات الفخامة والأمان المالي.</i>
-</p>
+It is built for the owner (admin), a cashier, and the barbers. It records haircuts and product sales on invoices, tracks stock, advances and drawer expenses, and shows the cash that should be in the drawer at any moment.
 
----
+Stack: React, TypeScript, Vite. Data is stored in the browser on the laptop (no server, no account, no subscription).
 
-## 🖼️ لقطات من النظام (Screenshots)
+![Cashier home](docs/screenshots/02-cashier-home.png)
 
-| تسجيل الدخول | لوحة التحكم |
-| :---: | :---: |
-| ![login](docs/screenshots/login.png) | ![dashboard](docs/screenshots/dashboard.png) |
+## Contents
 
-| المخزن والمنتجات | حركة البيع والشراء |
-| :---: | :---: |
-| ![inventory](docs/screenshots/inventory.png) | ![movements](docs/screenshots/inventory-movements.png) |
+- [Features](#features)
+- [Roles and permissions](#roles-and-permissions)
+- [Employee mode and cashier mode](#employee-mode-and-cashier-mode)
+- [Screenshots](#screenshots)
+- [Architecture](#architecture)
+- [Download and update](#download-and-update)
+- [Run on a Windows laptop](#run-on-a-windows-laptop)
+- [Desktop icon on Windows](#desktop-icon-on-windows)
+- [Demo logins](#demo-logins)
+- [Data, backup and export](#data-and-backup)
+- [Project structure](#project-structure)
 
-| التقارير والإحصائيات |
-| :---: |
-| ![reports](docs/screenshots/reports.png) |
+## Features
 
-> اللقطات من بيانات تجريبية.
+### Cashier pages
 
----
-
-## ✨ المميزات (Key Features)
-
-| الوحدة | الوصف |
+| Page | What it does |
 | --- | --- |
-| تسجيل الحلاقة | كل حلاق يسجل عملياته ومبالغها من شاشته، والأدمن يراجع ويعدل بملاحظة موثقة |
-| الدخول والتبديل السريع | دخول بالـ PIN وتبديل سريع بين الحلاقين على نفس الجهاز مع تسجيل الورديات |
-| السلف | طلب سلفة، اعتماد الأدمن، تسجيل السداد، وخصمها من درج المحل |
-| المصاريف والمستلزمات | تسجيل مشتريات المحل التشغيلية (ضيافة، مستلزمات، صيانة) |
-| **المخزن والمنتجات (جديد)** | منتجات للبيع للزبائن وشراء للمخزن. البيع يقلل الكمية والشراء يزودها، مع سجل حركة كامل |
-| التقارير | لوحة تحكم، تقارير يومي/أسبوعي/شهري، وتصدير Excel متعدد الصفحات |
-| الإعدادات والنسخ الاحتياطي | الخدمات والأسعار، نسخ احتياطي واستعادة، وإعادة ضبط |
-| بدون إنترنت | كل البيانات محلية في المتصفح، ولا يحتاج أي سيرفر |
+| Home | Today's figures (sales, invoices, drawer cash, expenses), shortcuts, latest invoices, stock alerts. |
+| New invoice (فاتورة جديدة) | Services only. Pick services, assign an employee to each line, record the invoice. |
+| Product sale (بيع منتجات) | Products only. Sold-out products show "نفد المخزون" and cannot be sold. |
+| Invoices (الفواتير) | Invoice history with search, employee filter and date filter. Reprint receipts, process product returns. |
+| Advances (السلف) | Advances to employees, partial repayment, and history. |
+| Drawer expenses (مصروفات الدرج) | Expenses paid from the drawer, with an optional photo of the receipt. |
+| Inventory (المخزون) | Products, quantities, stock movements and adjustments. |
+| Purchases (المشتريات) | Buy products into stock. Cash leaves the drawer. |
 
-### 📦 المخزن والمنتجات
+The admin also gets an "الإدارة" group: dashboard, employees, operations, services and prices, reports, safety and backup, settings.
 
-- **الصلاحية**: للأدمن فقط (إضافة منتج، بيع، شراء، تسوية جرد، إلغاء حركة).
-- **المخزون مربوط بالحركات**: الكمية لا تتغير إلا من خلال سجل حركة (`بيع` ينقص، `شراء` يزيد، `تسوية` للجرد). لا يمكن البيع بأكثر من المتاح.
-- **نفس الدرج**: المبالغ تدخل وتخرج من نفس درج المحل (`الدرج = الحلاقة - السلف + السداد - المصاريف + مبيعات المنتجات - مشتريات المنتجات`) لكن تظهر في التقارير كبنود منفصلة، ولا تدخل في إيراد الحلاقين.
-- **لا حذف**: الحركة الخاطئة تتلغى (تتعلّم كملغاة ويتعكس أثرها) ولا تتمسح. إلغاء شراء تم بيع بضاعته مرفوض.
-- القرار المعماري وأسبابه: [docs/adr/0001-inventory-shared-drawer.md](docs/adr/0001-inventory-shared-drawer.md)
+### Invoice screen
 
----
+- Catalog and search on the right, items table in the middle, totals panel on the left.
+- Each line has its own employee.
+- Payment is cash only.
+- Only the admin can change prices. The cashier sells at list price.
+- The stock service refuses to sell more than what is in stock.
 
-## 🛠️ التقنيات المستخدمة (Tech Stack)
+![New invoice](docs/screenshots/03-new-invoice.png)
 
-| الطبقة | التقنية |
-| :--- | :--- |
-| **واجهة المستخدم** | React 18, TypeScript, Vite, Tailwind CSS |
-| **الهوية البصرية** | Luxury Obsidian Black (`#0B0C10`) & Brushed Gold (`#D4AF37`) |
-| **الخطوط والاتجاه** | دعم كامل للغة العربية (RTL) مع خطوط Cairo و Tajawal |
-| **الأيقونات** | Lucide React |
-| **تصدير الجداول** | SheetJS (XLSX) - 100% Offline client-side engine |
-| **المؤثرات الصوتية** | Web Audio API Synthesizer (بدون إنترنت أو ملفات mp3) |
-| **التخزين المحلي** | IndexedDB / LocalStorage Engine مع النسخ الاحتياطي الكامل |
-| **تطبيق سطح المكتب** | مهيأ للتشغيل الفوري أو التغليف بواسطة Tauri 2 / Electron |
+### Receipts: 80mm and A4
 
----
+After an invoice is recorded the app shows two documents: the customer receipt and a detailed employee copy. Each has an 80mm / A4 toggle and a print button. Printing uses the browser print dialog, so you can also choose "Save as PDF" there. The same receipts can be reprinted from invoice history.
 
-## 🚀 تشغيل المشروع محلياً (Quick Start)
+![Receipts 80mm](docs/screenshots/04-receipts-80mm.png)
+![Receipts A4](docs/screenshots/05-receipts-a4.png)
 
-### 1. المتطلبات:
-- تثبيت [Node.js](https://nodejs.org/) (الإصدار 18 أو أحدث).
+### Product sale
 
-### 2. تثبيت الحزم وتشغيل وضع التطوير:
-```bash
-# تثبيت الحزم
+![Product sale](docs/screenshots/06-product-sale.png)
+
+### Invoice history and product returns
+
+- Search, employee filter, date filter.
+- The invoice details window shows the receipts and a "المنتجات والمرتجعات" section.
+- Product returns are allowed for the admin and the cashier. Partial returns work. Each return is linked to its sale and invoice.
+- A return puts the quantity back in stock and takes the cash out of the drawer at the sale price. The invoice then shows the return and the net after returns.
+- Services can never be returned.
+- A sale that has a return on it cannot be voided.
+- Barbers cannot process returns, and the cashier cannot in employee mode.
+
+![Invoice history](docs/screenshots/07-invoice-history.png)
+![Invoice after a return](docs/screenshots/08-invoice-after-return.png)
+
+### Advances
+
+Advances to employees with partial repayment and a history of each advance. In cashier mode the cashier records them.
+
+![Advances](docs/screenshots/09-advances.png)
+
+### Drawer expenses
+
+![Drawer expenses](docs/screenshots/10-drawer-expenses.png)
+
+### Inventory and purchases
+
+![Inventory](docs/screenshots/11-inventory.png)
+![Purchases](docs/screenshots/12-purchases.png)
+
+Every stock change is a stock movement (sale, purchase, return, adjustment), so quantities can always be traced.
+
+### Admin: edit a service line
+
+In Operations, the admin can correct a recorded service line (name, price, employee). A reason is required, the change is written to the audit log, and the invoice snapshot follows the correction.
+
+![Edit service line](docs/screenshots/13-admin-edit-service-line.png)
+
+### Other admin features
+
+- Dashboard and per-employee performance.
+- Employees page (create users, set job role, PIN).
+- Services and prices.
+- Reports for a period, with Excel export.
+- Soft delete with a trash bin, and an audit log.
+- Safety and backup: automatic rolling snapshots, manual backup and restore.
+
+![Admin in cashier mode](docs/screenshots/17-admin-cashier-mode.png)
+
+## Roles and permissions
+
+| Action | Admin | Cashier | Barber |
+| --- | --- | --- | --- |
+| Record service invoices | Yes | Yes (cashier mode) | No |
+| Sell products | Yes | Yes (cashier mode) | Own name only (employee mode) |
+| Buy existing products into stock | Yes | Yes (cashier mode) | Yes (employee mode) |
+| Add a new product | Yes | No | No |
+| Change prices | Yes | No | No |
+| Product returns | Yes | Yes (cashier mode) | No |
+| Return a service | Never | Never | Never |
+| Edit a recorded service line | Yes | No | No |
+| Void and restore movements | Yes | No | No |
+| Change mode, manage employees, reports, backup | Yes | No | No |
+
+The interface hides what a role cannot do, and the service layer enforces the same rules (`src/lib/permissions.ts`, `src/services/modeGuard.ts`).
+
+## Employee mode and cashier mode
+
+The admin switches the mode in Settings.
+
+![Settings, modes](docs/screenshots/14-settings-modes.png)
+
+**Employee mode (وضع الموظفين).** Each barber logs in to his own account and sees "حسابي وتسجيلاتي", product sale and product purchase. A barber's product sale is in his own name, at list price. It goes into the drawer, it is not credited to his service revenue, and it creates no service operation. He can buy existing products. A new product is admin only.
+
+![Employee mode login](docs/screenshots/15-login-employee-mode.png)
+![Employee mode product sale](docs/screenshots/16-employee-mode-product-sale.png)
+
+**Cashier mode (وضع الكاشير).** The cashier records everything. Barbers cannot record. The login screen shows only the admin and the cashier.
+
+![Cashier mode login](docs/screenshots/01-login-cashier-mode.png)
+
+In both modes the admin can sell and buy products.
+
+## Screenshots
+
+All screenshots in this file come from the app running with demo data and are stored in `docs/screenshots/`.
+
+## Architecture
+
+![Architecture](docs/architecture.png)
+
+- **Screens** (`src/features`) call services only.
+- **Guards** check role and mode before every action.
+- **Services** (`src/services`): `invoiceService`, `productService`, `operationService`, `serviceService`, `advanceService`, `expenseService`, `reportService`, `cashierStats`, `trashService`, `adminService`, `backupService`, `modeGuard`.
+- **Storage** (`src/lib/db/storage.ts`): one database object in the browser's localStorage, plus rolling snapshots in IndexedDB.
+
+### How invoices, stock and the drawer connect
+
+- Recording an invoice (`checkoutInvoice`) writes the service operations, the product SALE stock movements and the invoice snapshot in one write.
+- Purchases write PURCHASE movements. Returns write RETURN movements linked to the sale.
+- Advances and expenses are their own records.
+- The drawer is not stored as a running total. It is computed on read:
+
+```
+drawer = service revenue
+       - advances paid out
+       + advance repayments
+       - expenses
+       + product sales (SALE minus RETURN)
+       - purchases
+```
+
+This is computed in `reportService.getDashboardSummary`, `getPeriodReport`, `getDailyFinancialRecords` and in `cashierStats.todayFigures`, so every screen shows the same number.
+
+## Download and update
+
+**Download**
+
+- With git: `git clone https://github.com/M12803/MR-barber-Project.git`
+- Or as a ZIP: on the GitHub page press Code, then Download ZIP, and extract it.
+
+The prebuilt app (`dist/`) is committed on purpose, so the shop laptop does not need Node.js.
+
+**Update**
+
+- With git: open a terminal in the project folder and run `git pull`. Then start the app again.
+- With a ZIP: download the new ZIP and extract it over a new folder. Browser data is not in the folder, so it is kept as long as you open the app at the same address in the same browser (see [Data](#data-and-backup)). Take a backup first.
+
+If you changed the source code, rebuild before running (see the developer path below).
+
+## Run on a Windows laptop
+
+### Path 1: no installation (prebuilt `dist/`)
+
+Needs: Windows with PowerShell (included in Windows) and Microsoft Edge or Google Chrome.
+
+1. Download or clone the project (see above) and open the folder.
+2. Double-click `تشغيل_الصالون.bat`.
+3. A small server starts from `scripts\server.ps1`, serving `dist/` at `http://localhost:5173`. After about 2 seconds the app opens in its own window (Edge app mode; if Edge is missing it tries Chrome, then the default browser).
+4. Keep the black server window open while you work. Close it to stop the app.
+
+### Path 2: developer path
+
+Needs: Node.js 18 or newer, and internet for the first install (the `xlsx` package is fetched from cdn.sheetjs.com).
+
+```
 npm install
-
-# تشغيل خادم التطوير المحلي
-npm run dev
+npm run dev      # development server on http://localhost:5173
+npm run build    # type-check and build into dist/
 ```
 
-سيفتح التطبيق على الرابط: `http://localhost:5173`
+`scripts\start-windows.bat` does the same for the dev server: it runs `npm install` if `node_modules` is missing, then `npm run dev`.
 
-### 3. بناء النسخة الإنتاجية (Production Build):
-```bash
-npm run build
+After `npm run build`, commit the new `dist/` if you want the no-install path to get the change.
+
+## Desktop icon on Windows
+
+1. Open the project folder, then the `scripts` folder.
+2. Double-click `انشاء_اختصار_سطح_المكتب.bat`.
+3. A shortcut named "صالون محمد رمضان" appears on the Desktop. It points to `تشغيل_الصالون.bat`.
+4. Double-click the shortcut to start the app.
+
+The shortcut uses the default `.bat` icon. If you move the project folder, run the script again.
+
+Note: these Windows steps were taken from the scripts in this repository. They were not run on a Windows machine when this README was written.
+
+## Demo logins
+
+The seeded data includes these accounts. Login is by clicking the account card and entering the PIN.
+
+| Account | PIN |
+| --- | --- |
+| Admin (the owner) | `Mr3770` |
+| Barbers: ahmed, mahmoud, mohamed, ali | `1111`, `2222`, `3333`, `4444` |
+
+The cashier account is not seeded. The admin creates it on the employees page with the job role "كاشير". Change all PINs before real use.
+
+## Data and backup
+
+- Data lives in the browser's localStorage under the key `MR_BARBERS_SIMPLE_DB_V3`. It is per browser and per address: always open the app at the same address (`http://localhost:5173`) in the same browser.
+- Backup and restore are in Settings. Rolling snapshots are kept automatically (IndexedDB).
+- Excel export is in the reports page and the dashboard.
+- Clearing the browser's site data deletes the shop data. Take backups.
+
+## Project structure
+
 ```
-سيتم إنشاء مجلد `dist/` الجاهز للنشر المباشر.
-
----
-
-## 🔑 حسابات الدخول التجريبية الجاهزة
-
-| الحساب | المستخدم | رمز PIN | الدور |
-| :--- | :--- | :--- | :--- |
-| **المالك / المدير العام** | `admin` | `1234` | صلاحيات كاملة لكل أجزاء النظام والتقارير |
-| **أحمد شريف (حلاق رئيسي)** | `ahmed` | `1111` | نقطة البيع، تذاكره اليومية، طلب سلفة، ورديته |
-| **محمود عثمان (مصفف)** | `mahmoud` | `2222` | نقطة البيع، تذاكره اليومية، طلب سلفة |
-| **يوسف كريم (عناية وبشرة)** | `youssef` | `3333` | نقطة البيع، تذاكره اليومية، طلب سلفة |
-
----
-
-## 📂 المعمارية وهيكل الملفات (Project Structure)
-
-```text
-mr/
-├── public/
-│   └── brand/logo.jpg              # الشعار الرسمي الفاخر للصالون
-├── src/
-│   ├── app/App.tsx                 # الحاوية الرئيسية للتطبيق وتوزيع الشاشات
-│   ├── components/
-│   │   ├── layout/                 # شريط الرأس، القائمة، شاشة القفل، التبديل السريع
-│   │   └── ui/                     # مكونات الواجهة الفاخرة (أزرار، نوافذ، بطاقات)
-│   ├── context/AppContext.tsx      # إدارة الحالة العامة للمستخدم والجلسة
-│   ├── features/                   # موديولات النظام الوظيفية
-│   │   ├── auth/                   # تسجيل الدخول
-│   │   ├── pos/                    # نقطة البيع السريعة وطباعة الإيصال
-│   │   ├── dashboard/              # لوحة تحكم الإدارة
-│   │   ├── employee-home/          # بوابة الحلاق وإحصائياته
-│   │   ├── transactions/           # سجل التذاكر والعمليات
-│   │   ├── corrections/            # طلبات تعديل وإلغاء التذاكر
-│   │   ├── employees/              # إدارة الحلاقين والعمولات
-│   │   ├── services/               # قائمة الخدمات والأسعار
-│   │   ├── advances/               # إدارة السلف والأقساط
-│   │   ├── cashbox/                # الخزينة وتسوية الورديات
-│   │   ├── expenses/               # المصروفات التشغيلية
-│   │   ├── reports/                # التقارير وتصدير إكسيل
-│   │   ├── audit/                  # سجل الرقابة والأمان
-│   │   └── settings/               # إعدادات الصالون والنسخ الاحتياطي
-│   ├── lib/
-│   │   ├── db/storage.ts           # محرك التخزين المحلي الآمن والنسخ الاحتياطي
-│   │   ├── db/mockData.ts          # بيانات البدء التوضيحية
-│   │   └── utils.ts                # أدوات التنسيق وتوليد الأصوات
-│   ├── services/                   # منطق الأعمال المستقل (Business Logic Layer)
-│   ├── styles/                     # أنماط Tailwind CSS وهوية الصالون الفاخرة
-│   ├── types/index.ts              # العقود والأنواع البرمجية (TypeScript Definitions)
-│   └── main.tsx                    # نقطة الانطلاق
-├── docs/
-│   ├── ARCHITECTURE.md             # دليل المعمارية البرمجية بالتفصيل
-│   └── CLIENT_HANDOVER_GUIDE.md    # دليل تسليم وبيع النظام للعملاء
-└── scripts/
-    └── start-windows.bat           # سكريبت تشغيل بنقرة واحدة لأجهزة ويندوز
+src/
+  features/    screens: auth, cashier, dashboard, employee-home, employees,
+               inventory, operations, pricing, reports, safety, settings
+  services/    business rules (see Architecture)
+  lib/         permissions, storage, seeded demo data
+  types/       shared types
+dist/          prebuilt app (committed so Node.js is not needed to run it)
+scripts/       Windows launcher and shortcut scripts
+docs/          architecture.png and screenshots/
 ```
 
----
+## Other documents
 
-## 💼 بيع النظام وتخصيصه للعملاء (White-labeling & Reselling)
-
-تم بناء المشروع بحيث يمكنك إعادة تسميته وبيعه لأي صالون حلاقة آخر بسهولة تامة:
-1. استبدال ملف الشعار في `public/brand/logo.jpg`.
-2. الدخول بحساب المدير والتوجه إلى **الإعدادات** لتغيير اسم الصالون، أرقام الهواتف، والعنوان.
-3. مراجعة دليل التسليم الكامل في: [`docs/CLIENT_HANDOVER_GUIDE.md`](docs/CLIENT_HANDOVER_GUIDE.md).
-
----
-
-<p align="center">
-  <b>تم البناء بواسطة Google DeepMind Antigravity • جاهز للرفع على GitHub والبيع الفوري</b>
-</p>
+`CHANGELOG.md` is in the repo root. Documents in `docs/` other than the images, and the Arabic guide in the root, were written for an earlier version and may not match the current app.
