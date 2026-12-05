@@ -12,7 +12,7 @@ import { Card, Field, inputCls, Notice, Page, PageHeader, StatCard } from './ui'
 export const AdvancesView: React.FC = () => {
   const { db, currentUser, refreshDb } = useApp();
   const isAdmin = currentUser?.role === 'ADMIN';
-  const employees = db.employees.filter(e => e.isActive && e.jobRole !== 'CASHIER');
+  const employees = db.employees.filter(e => e.isActive && e.jobRole !== 'CASHIER' && !e.isOwner);
   const [emp, setEmp] = useState('');
   const [amount, setAmount] = useState('');
   const [reason, setReason] = useState('');

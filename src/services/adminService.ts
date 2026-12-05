@@ -3,6 +3,7 @@ import { Employee, User } from '../types';
 import { generateId } from '../lib/utils';
 import { requireAdmin } from '../lib/permissions';
 import { writeAudit } from './trashService';
+import { ownerProfileOn } from '../lib/staff';
 
 type Actor = (Pick<User, 'role'> & Partial<Pick<User, 'id' | 'displayName'>>) | null | undefined;
 const who = (a: Actor) => ({ role: 'ADMIN' as const, id: a?.id, displayName: a?.displayName });
@@ -27,6 +28,32 @@ export const adminService = {
     dbStorage.updateDb(d => {
       d.settings.cashierMode = on;
       writeAudit(d, who(actor), 'SETTINGS', on ? 'تفعيل وضع الكاشير (الكاشير يسجل، تسجيل الحلاقين مغلق)' : 'التحويل إلى وضع الموظفين (الحلاقون يسجلون بأنفسهم، الكاشير مغلق)');
+    });
+  },
+
+  /**
+   * Give the admin an optional employee profile of his own (off by default). On: he appears in the employee pickers like a barber
+   * and service revenue counts on that profile; the invoice still records him as the cashier. Off: nothing is deleted, the profile is
+   * just hidden everywhere. The profile has no login (he signs in as the admin) and no PIN.
+   */
+  setAdminEmployeeProfile(actor: Actor, on: boolean): void {
+    requireAdmin(actor);
+    if (ownerProfileOn(dbStorage.getDb()) === on) return;
+    dbStorage.updateDb(d => {
+      if (on && !d.employees.some(e => e.isOwner)) {
+        const admin = d.users.find(u => u.id === (actor as any)?.id && u.role === 'ADMIN') || d.users.find(u => u.role === 'ADMIN');
+        d.employees.push({
+          id: generateId('emp'),
+          name: admin?.displayName || 'الأدمن',
+          pinCode: '',
+          isActive: true,
+          joinDate: new Date().toISOString().slice(0, 10),
+          jobRole: 'BARBER',
+          isOwner: true,
+        });
+      }
+      d.settings.adminAsEmployee = on;
+      writeAudit(d, who(actor), 'SETTINGS', on ? 'تفعيل ملف موظف للأدمن (يظهر في قوائم الموظفين)' : 'إيقاف ملف الموظف للأدمن (يختفي من قوائم الموظفين)');
     });
   },
 

@@ -24,6 +24,7 @@ import {
   RotateCcw,
   AlertTriangle,
 } from 'lucide-react';
+import { staffOf } from '../../lib/staff';
 
 export const AdminDashboard: React.FC = () => {
   const { db, currentUser, setCurrentView, refreshDb } = useApp();
@@ -338,7 +339,7 @@ export const AdminDashboard: React.FC = () => {
         </div>
 
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-          {db.employees.filter(e => e.jobRole !== 'CASHIER').map(emp => {
+          {staffOf(db).filter(e => e.jobRole !== 'CASHIER').map(emp => {
             const empPeriodOps = getFilteredOpsForEmp(emp.id, empPeriod);
             const clientsCount = countCustomers(empPeriodOps);
             const totalRevenue = empPeriodOps.reduce((sum, o) => sum + o.amount, 0);

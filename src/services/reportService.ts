@@ -3,6 +3,7 @@ import { dbStorage } from '../lib/db/storage';
 import type { Advance } from '../types';
 import { formatDateTime, isToday, localDateKey, localMonthKey, countCustomers } from '../lib/utils';
 import { sumProductSales, sumProductPurchases } from './productService';
+import { staffOf } from '../lib/staff';
 
 export interface DashboardSummary {
   todayRevenue: number;
@@ -96,7 +97,7 @@ export const reportService = {
     const todayExpensesList = (db.expenses || []).filter(e => isToday(e.createdAt));
     const todayExpenses = todayExpensesList.reduce((sum, e) => sum + e.amount, 0);
 
-    const activeEmployees = db.employees.filter(e => e.isActive && e.jobRole !== 'CASHIER').length;
+    const activeEmployees = staffOf(db).filter(e => e.isActive && e.jobRole !== 'CASHIER').length;
 
     // Drawer net cash: Revenue from haircuts - advances taken + advances repaid - shop expenses
     const allRevenue = db.operations.reduce((s, o) => s + o.amount, 0);
@@ -164,7 +165,7 @@ export const reportService = {
       totalRevenue - totalAdvancesTaken + totalAdvancesRepaid - totalExpenses + productSales - productPurchases;
 
     // Employee ranking & performance
-    const employeeRanking: EmployeeReportItem[] = db.employees.filter(e => e.jobRole !== 'CASHIER').map(emp => {
+    const employeeRanking: EmployeeReportItem[] = staffOf(db).filter(e => e.jobRole !== 'CASHIER').map(emp => {
       const empOps = filteredOps.filter(o => o.employeeId === emp.id);
       const clientsCount = countCustomers(empOps);
       const empRev = empOps.reduce((s, o) => s + o.amount, 0);

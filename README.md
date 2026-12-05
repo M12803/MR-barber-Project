@@ -100,6 +100,7 @@ In Operations, the admin can correct a recorded service line (name, price, emplo
 
 - Dashboard and per-employee performance.
 - Employees page (create users, set job role, PIN).
+- Optional employee profile for the admin (Employees page, off by default). When on, the admin appears in the employee pickers on the invoice screen and product sales like a barber, and the revenue counts on that profile. The invoice still records him as the cashier. When off, he appears in no employee picker or employee report.
 - Services and prices.
 - Reports for a period, with Excel export.
 - Soft delete with a trash bin, and an audit log.

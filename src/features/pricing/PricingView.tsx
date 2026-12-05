@@ -4,6 +4,7 @@ import { ServiceType } from '../../types';
 import { serviceService } from '../../services/serviceService';
 import { Button } from '../../components/ui/Button';
 import { Tag, Plus, Trash2, Eye, EyeOff } from 'lucide-react';
+import { staffOf } from '../../lib/staff';
 
 const inputCls =
   'bg-dark-850 border border-dark-750 rounded-xl px-3 py-2 text-xs text-slate-200 focus:outline-none focus:border-gold-500/60';
@@ -17,7 +18,7 @@ export const PricingView: React.FC = () => {
 
   if (currentUser?.role !== 'ADMIN') return null; // editing controls never render without admin login
 
-  const employees = db.employees.filter(e => e.isActive && e.jobRole !== 'CASHIER');
+  const employees = staffOf(db).filter(e => e.isActive && e.jobRole !== 'CASHIER');
 
   const run = (fn: () => void) => {
     try {

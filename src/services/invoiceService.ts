@@ -5,6 +5,7 @@ import { DatabaseSchema, Invoice, InvoiceLineRecord, Product, StockMovement, Use
 import { buildServiceSale } from './operationService';
 import { requireCashierDesk, requireAdmin } from '../lib/permissions';
 import { requireCashierMode, requireStockDesk, requireCashierRoleOpen } from './modeGuard';
+import { ownerProfileOn } from '../lib/staff';
 import { writeAudit } from './trashService';
 import { buildSaleMovement, buildPurchaseMovement, buildNewProduct } from './productService';
 
@@ -41,7 +42,8 @@ export function checkoutInvoice(
   }
   if (!lines.length) throw new Error('أضف بنداً واحداً على الأقل');
   const db = dbStorage.getDb();
-  const employee = db.employees.find(e => e.id === employeeId);
+  const selectable = (id: string) => db.employees.find(e => e.id === id && (!e.isOwner || ownerProfileOn(db)));
+  const employee = selectable(employeeId);
   if (!employee) throw new Error('الموظف غير موجود');
 
   const customer = customerName?.trim();
@@ -59,7 +61,7 @@ export function checkoutInvoice(
   for (const l of lines) {
     if (l.kind === 'service') {
       const lineEmp = l.employeeId || employeeId;
-      if (!db.employees.some(e => e.id === lineEmp)) throw new Error('الموظف غير موجود');
+      if (!selectable(lineEmp)) throw new Error('الموظف غير موجود');
       const op = buildServiceSale(db, actor, lineEmp, l.itemId, opNote, l.price, ops.length);
       ops.push(op);
       total += op.amount;
@@ -86,7 +88,7 @@ export function checkoutInvoice(
     } else {
       const m = buildSaleMovement(db, l.itemId, l.quantity, l.price, mActor, customer, stockNote, moves.length, pending[l.itemId] || 0);
       pending[l.itemId] = (pending[l.itemId] || 0) + l.quantity;
-      const lineEmp = db.employees.find(e => e.id === (l.employeeId || employeeId));
+      const lineEmp = selectable(l.employeeId || employeeId);
       if (!lineEmp) throw new Error('الموظف غير موجود');
       m.employeeId = lineEmp.id;
       m.employeeName = lineEmp.name;

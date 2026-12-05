@@ -24,6 +24,8 @@ export interface Employee {
   joinDate: string;
   /** Missing = barber. A CASHIER employee has a CASHIER login and does not serve customers. */
   jobRole?: 'BARBER' | 'CASHIER';
+  /** The admin's own employee profile (optional). It has no login of its own and counts as staff only while settings.adminAsEmployee is on. */
+  isOwner?: boolean;
 }
 
 export interface ServiceType {
@@ -90,6 +92,8 @@ export interface ShopSettings {
   currency: string;
   /** false/missing = old mode (barbers record their own work). true = the cashier records services, sales, advances and repayments. */
   cashierMode?: boolean;
+  /** Missing/false = the admin is only a user. true = his owner profile (Employee.isOwner) is a normal employee in pickers and reports. */
+  adminAsEmployee?: boolean;
 }
 
 export interface ShiftLog {

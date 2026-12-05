@@ -8,6 +8,7 @@ import { dbStorage } from '../../lib/db/storage';
 import { Button } from '../../components/ui/Button';
 import { inputCls, Notice, Page, PageHeader } from './ui';
 import { ReceiptPanel } from './Receipts';
+import { staffOf } from '../../lib/staff';
 
 interface Line {
   key: string;
@@ -28,7 +29,7 @@ export const PosView: React.FC<{ mode?: 'service' | 'goods' }> = ({ mode = 'serv
   const isAdmin = currentUser?.role === 'ADMIN';
   // haircut invoice: the barber who served. Product sale: the seller (the cashier's own record is allowed, a barber too).
   const isBarber = currentUser?.role === 'EMPLOYEE'; // employee mode: a barber sells in his own name only
-  const employees = db.employees.filter(e => e.isActive && (goods || e.jobRole !== 'CASHIER') && (!isBarber || e.id === currentUser?.employeeId));
+  const employees = staffOf(db).filter(e => e.isActive && (goods || e.jobRole !== 'CASHIER') && (!isBarber || e.id === currentUser?.employeeId));
   const ownEmployee = goods && currentUser?.employeeId && employees.some(e => e.id === currentUser.employeeId) ? currentUser.employeeId : '';
   const services = db.services.filter(s => s.isActive !== false);
   const products = db.products.filter(p => p.isActive);

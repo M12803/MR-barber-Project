@@ -20,6 +20,7 @@ import {
   ShoppingBag,
   Plus,
 } from 'lucide-react';
+import { staffOf } from '../../lib/staff';
 
 export const OperationsView: React.FC = () => {
   const { db, currentUser, refreshDb } = useApp();
@@ -285,7 +286,7 @@ export const OperationsView: React.FC = () => {
             className="bg-dark-850 border border-dark-750 rounded-xl px-3 py-2 text-xs text-slate-200 focus:outline-none focus:border-gold-500/60"
           >
             <option value="all">جميع الحلاقين</option>
-            {db.employees.map(e => (
+            {staffOf(db).map(e => (
               <option key={e.id} value={e.id}>
                 {e.name}
               </option>
@@ -556,7 +557,7 @@ export const OperationsView: React.FC = () => {
                 onChange={e => setEditEmployeeId(e.target.value)}
                 className="w-full bg-dark-800 border border-dark-750 rounded-xl px-3 py-2 text-slate-100 focus:outline-none focus:border-gold-500/60"
               >
-                {db.employees.filter(e => e.isActive && e.jobRole !== 'CASHIER').map(e => (
+                {staffOf(db).filter(e => e.isActive && e.jobRole !== 'CASHIER').map(e => (
                   <option key={e.id} value={e.id}>{e.name}</option>
                 ))}
               </select>
@@ -743,7 +744,7 @@ export const OperationsView: React.FC = () => {
                   className="w-full bg-dark-800 border border-dark-750 rounded-xl px-3 py-2 text-slate-100 focus:outline-none focus:border-emerald-500/60"
                 >
                   <option value="محمد رمضان (المالك)">👑 محمد رمضان (المالك)</option>
-                  {db.employees.map(emp => (
+                  {staffOf(db).map(emp => (
                     <option key={emp.id} value={emp.name}>
                       👤 {emp.name}
                     </option>

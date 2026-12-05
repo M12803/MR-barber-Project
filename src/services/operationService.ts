@@ -1,3 +1,4 @@
+import { ownerProfileOn } from '../lib/staff';
 import { dbStorage } from '../lib/db/storage';
 import { CustomerOperation, DatabaseSchema, User } from '../types';
 import { maxSeq } from '../lib/seq';
@@ -31,7 +32,7 @@ export function buildServiceSale(
   if (actor.role === 'EMPLOYEE' && actor.employeeId !== employeeId) throw new Error('يمكنك تسجيل عملياتك أنت فقط');
   if (actor.role !== 'ADMIN' && actor.role !== 'EMPLOYEE' && actor.role !== 'CASHIER') throw new Error('غير مسموح');
   const employee = db.employees.find(e => e.id === employeeId);
-  if (!employee) throw new Error('الموظف غير موجود');
+  if (!employee || (employee.isOwner && !ownerProfileOn(db))) throw new Error('الموظف غير موجود');
   const service = db.services.find(s => s.id === serviceId);
   if (!service || service.isActive === false) throw new Error('الخدمة غير متاحة');
   const listPrice = getServicePrice(service, employeeId);
@@ -97,7 +98,7 @@ export const operationService = {
     employeeId?: string
   ): void {
     requireAdmin(actor);
-    if (employeeId && !dbStorage.getDb().employees.some(e => e.id === employeeId && e.isActive)) throw new Error('الموظف غير موجود');
+    if (employeeId && !dbStorage.getDb().employees.some(e => e.id === employeeId && e.isActive && (!e.isOwner || ownerProfileOn(dbStorage.getDb())))) throw new Error('الموظف غير موجود');
     if (!Number.isFinite(amount) || amount <= 0) throw new Error('المبلغ غير صحيح');
     if (!serviceName.trim()) throw new Error('اسم الخدمة مطلوب');
     if (!dbStorage.getDb().operations.some(o => o.id === id)) throw new Error('العملية غير موجودة');

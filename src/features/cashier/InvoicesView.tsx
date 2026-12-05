@@ -9,6 +9,7 @@ import { Badge } from '../../components/ui/Badge';
 import { Button } from '../../components/ui/Button';
 import { inputCls, Page, PageHeader } from './ui';
 import { ReceiptPanel } from './Receipts';
+import { staffOf } from '../../lib/staff';
 
 export const InvoicesView: React.FC = () => {
   const { db, currentUser, refreshDb } = useApp();
@@ -45,7 +46,7 @@ export const InvoicesView: React.FC = () => {
         </div>
         <select className={inputCls + ' !w-48'} value={emp} onChange={e => setEmp(e.target.value)}>
           <option value="">كل الموظفين</option>
-          {db.employees.filter(e => e.jobRole !== 'CASHIER').map(e => <option key={e.id} value={e.id}>{e.name}</option>)}
+          {staffOf(db).filter(e => e.jobRole !== 'CASHIER').map(e => <option key={e.id} value={e.id}>{e.name}</option>)}
         </select>
         <div className="flex bg-dark-850 border border-dark-700 rounded-xl p-1 text-xs font-bold">
           {([['today', 'اليوم'], ['month', 'هذا الشهر'], ['all', 'كل الفواتير']] as const).map(([id, l]) => (

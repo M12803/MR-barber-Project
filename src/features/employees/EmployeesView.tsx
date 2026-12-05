@@ -9,6 +9,7 @@ import { Button } from '../../components/ui/Button';
 import { Badge } from '../../components/ui/Badge';
 import { Modal } from '../../components/ui/Modal';
 import { Users, UserPlus, Edit2, KeyRound, Power, CheckCircle2 } from 'lucide-react';
+import { staffOf } from '../../lib/staff';
 
 export const EmployeesView: React.FC = () => {
   const { db, currentUser, refreshDb } = useApp();
@@ -92,9 +93,37 @@ export const EmployeesView: React.FC = () => {
         </Button>
       </div>
 
+      {/* Optional employee profile for the admin (off by default) */}
+      {currentUser?.role === 'ADMIN' && (
+        <div className="bg-dark-900 border border-dark-800 rounded-3xl p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div>
+            <h3 className="text-sm font-black text-slate-100">ملف موظف للأدمن</h3>
+            <p className="text-xs text-slate-400 mt-1 leading-relaxed">
+              {db.settings.adminAsEmployee
+                ? 'مفعّل: اسمك يظهر في قوائم اختيار الموظف في الفاتورة وبيع المنتجات، ودخل الخدمة يُحسب على ملفك. الفاتورة تبقى مسجلة باسمك ككاشير.'
+                : 'متوقف: أنت مستخدم فقط ولا تظهر في أي قائمة موظفين أو تقرير موظفين.'}
+            </p>
+          </div>
+          <Button
+            variant={db.settings.adminAsEmployee ? 'ghost' : 'gold'}
+            size="sm"
+            onClick={() => {
+              try {
+                adminService.setAdminEmployeeProfile(currentUser, !db.settings.adminAsEmployee);
+              } catch (err) {
+                alert((err as Error).message);
+              }
+              refreshDb();
+            }}
+          >
+            {db.settings.adminAsEmployee ? 'إيقاف ملف الموظف' : 'تفعيل ملف الموظف'}
+          </Button>
+        </div>
+      )}
+
       {/* Employees Grid */}
       <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4">
-        {db.employees.filter(e => e.jobRole !== 'CASHIER').map(emp => {
+        {staffOf(db).filter(e => e.jobRole !== 'CASHIER').map(emp => {
           const ops = db.operations.filter(o => o.employeeId === emp.id);
           const totalEarned = ops.reduce((s, o) => s + o.amount, 0);
           const advs = db.advances.filter(a => a.employeeId === emp.id);
@@ -121,10 +150,17 @@ export const EmployeesView: React.FC = () => {
 
                 <h3 className="font-bold text-base text-slate-100">{emp.name}</h3>
                 <div className="mt-2 space-y-1 text-xs text-slate-400">
-                  <div className="flex justify-between">
-                    <span>رمز الدخول (PIN):</span>
-                    <span className="font-mono font-bold text-gold-400">{emp.pinCode}</span>
-                  </div>
+                  {emp.isOwner ? (
+                    <div className="flex justify-between">
+                      <span>الدخول:</span>
+                      <span className="text-gold-400 font-bold">بحساب الأدمن</span>
+                    </div>
+                  ) : (
+                    <div className="flex justify-between">
+                      <span>رمز الدخول (PIN):</span>
+                      <span className="font-mono font-bold text-gold-400">{emp.pinCode}</span>
+                    </div>
+                  )}
                   {emp.phone && (
                     <div className="flex justify-between">
                       <span>الهاتف:</span>
@@ -149,7 +185,8 @@ export const EmployeesView: React.FC = () => {
                 </div>
               </div>
 
-              {/* Actions */}
+              {/* Actions (the admin's own profile is switched on and off above, it has no PIN to edit) */}
+              {!emp.isOwner && (
               <div className="flex items-center gap-2 mt-5 pt-3 border-t border-dark-800">
                 <Button
                   variant="secondary"
@@ -169,6 +206,7 @@ export const EmployeesView: React.FC = () => {
                   <span>{emp.isActive ? 'إيقاف' : 'تنشيط'}</span>
                 </Button>
               </div>
+              )}
             </div>
           );
         })}
@@ -179,7 +217,7 @@ export const EmployeesView: React.FC = () => {
         <div className="space-y-2">
           <h3 className="text-sm font-black text-slate-200">حسابات الكاشير</h3>
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3">
-            {db.employees.filter(e => e.jobRole === 'CASHIER').map(emp => (
+            {staffOf(db).filter(e => e.jobRole === 'CASHIER').map(emp => (
               <div key={emp.id} className={`bg-dark-900 border border-dark-800 rounded-2xl p-4 flex items-center justify-between ${emp.isActive ? '' : 'opacity-60'}`}>
                 <div>
                   <div className="font-bold text-slate-100 text-sm">{emp.name}</div>
