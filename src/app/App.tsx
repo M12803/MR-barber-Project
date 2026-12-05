@@ -11,7 +11,12 @@ import { AdminDashboard } from '../features/dashboard/AdminDashboard';
 import { EmployeesView } from '../features/employees/EmployeesView';
 import { OperationsView } from '../features/operations/OperationsView';
 import { InventoryView } from '../features/inventory/InventoryView';
-import { CashierView } from '../features/pricing/CashierView';
+import { CashierHome } from '../features/cashier/CashierHome';
+import { PosView } from '../features/cashier/PosView';
+import { InvoicesView } from '../features/cashier/InvoicesView';
+import { AdvancesView } from '../features/cashier/AdvancesView';
+import { ExpensesView } from '../features/cashier/ExpensesView';
+import { PurchasesView } from '../features/cashier/PurchasesView';
 import { CASHIER_VIEWS } from '../lib/permissions';
 import { INITIAL_DATABASE } from '../lib/db/mockData';
 import { SafetyView } from '../features/safety/SafetyView';
@@ -60,6 +65,20 @@ export const AppContent: React.FC = () => {
     return <LoginView />;
   }
 
+  // The cashier pages. The cashier can open only these; the admin opens them while cashier mode is on.
+  const cashierPage = (view: string) => {
+    switch (view) {
+      case 'pos': return <PosView key="service" mode="service" />;
+      case 'sell': return <PosView key="goods" mode="goods" />;
+      case 'invoices': return <InvoicesView />;
+      case 'advances': return <AdvancesView />;
+      case 'expenses': return <ExpensesView />;
+      case 'inventory': return <InventoryView />;
+      case 'purchases': return <PurchasesView />;
+      default: return <CashierHome />;
+    }
+  };
+
   const renderCurrentView = () => {
     // If employee is logged in, they strictly view EmployeeHome
     if (currentUser.role === 'EMPLOYEE') {
@@ -69,7 +88,7 @@ export const AppContent: React.FC = () => {
     // Cashier: only the cashier desk and inventory buy/sell
     if (currentUser.role === 'CASHIER') {
       if (db.settings.cashierMode !== true) return <LoginView />; // cashier mode is OFF: the cashier is closed
-      return currentView === 'inventory' && CASHIER_VIEWS.includes(currentView) ? <InventoryView /> : <CashierView />;
+      return cashierPage(CASHIER_VIEWS.includes(currentView) ? currentView : 'cashier');
     }
 
     // Anything that is not exactly the admin never sees the admin screens
@@ -83,7 +102,13 @@ export const AppContent: React.FC = () => {
       case 'operations':
         return <OperationsView />;
       case 'cashier':
-        return db.settings.cashierMode === true ? <CashierView /> : <AdminDashboard />;
+      case 'pos':
+      case 'sell':
+      case 'invoices':
+      case 'advances':
+      case 'expenses':
+      case 'purchases':
+        return db.settings.cashierMode === true ? cashierPage(currentView) : <AdminDashboard />;
       case 'safety':
         return <SafetyView />;
       case 'pricing':

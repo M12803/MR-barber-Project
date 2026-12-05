@@ -69,6 +69,7 @@ export class StorageEngine {
     if (!Array.isArray(parsed.stockMovements)) parsed.stockMovements = [];
     if (!Array.isArray(parsed.trash)) parsed.trash = [];
     if (!Array.isArray(parsed.auditLog)) parsed.auditLog = [];
+    if (!Array.isArray(parsed.invoices)) parsed.invoices = [];
     if (!Array.isArray(parsed.advances)) parsed.advances = [];
     if (!Array.isArray(parsed.services)) parsed.services = JSON.parse(JSON.stringify(INITIAL_DATABASE.services));
     return true;
@@ -253,6 +254,7 @@ export class StorageEngine {
     db.stockMovements = parsed.stockMovements || [];
     db.trash = Array.isArray(parsed.trash) ? parsed.trash : [];
     db.auditLog = Array.isArray(parsed.auditLog) ? parsed.auditLog : [];
+    db.invoices = Array.isArray(parsed.invoices) ? parsed.invoices : [];
     delete (db as any).exportedAt;
     return { db };
   }
@@ -334,6 +336,7 @@ export class StorageEngine {
     current.shiftLogs = [];
     current.products = [];
     current.stockMovements = [];
+    current.invoices = [];
     current.trash = current.trash || [];
     this.resetAudit(actor, 'بدء اليوم الأول (تصفير العمليات والسلف والمصروفات والمخزون)', { auditLog: current.auditLog, trash: current.trash } as DatabaseSchema);
     const json = JSON.stringify(current);

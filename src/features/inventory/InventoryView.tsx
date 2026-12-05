@@ -21,6 +21,8 @@ export const InventoryView: React.FC = () => {
   const { db, currentUser } = useApp();
   const [tab, setTab] = useState<Tab>('stock');
   const [error, setError] = useState('');
+  const [search, setSearch] = useState('');
+  const [status, setStatus] = useState<'all' | 'low' | 'out'>('all');
 
   const [isAddOpen, setIsAddOpen] = useState(false);
   const [name, setName] = useState('');
@@ -37,6 +39,10 @@ export const InventoryView: React.FC = () => {
 
   const products = db.products || [];
   const movements = db.stockMovements || [];
+  const cashierOn = db.settings.cashierMode === true; // cashier mode: sales go through the invoice screen, purchases through the purchases page
+  const shown = products.filter(p => p.name.toLowerCase().includes(search.trim().toLowerCase()) && (status === 'all' || (status === 'out' ? p.stock === 0 : p.stock <= p.lowStockThreshold)));
+  const lowCount = products.filter(p => p.isActive && p.stock <= p.lowStockThreshold && p.stock > 0).length;
+  const outCount = products.filter(p => p.isActive && p.stock === 0).length;
   const stockValue = products.reduce((s, p) => s + p.stock * p.costPrice, 0);
 
   const admin = currentUser?.role === 'ADMIN';
@@ -99,7 +105,7 @@ export const InventoryView: React.FC = () => {
             المخزن والمنتجات
           </h2>
           <p className="text-xs text-slate-400 mt-1">
-            البيع يقلل الكمية والشراء يزودها. المبالغ تتحرك في نفس درج المحل وتظهر في التقارير كبنود منفصلة.
+            {cashierOn ? 'إدارة الأصناف والكميات. البيع من شاشة الفاتورة، وتسجيل الشراء من صفحة المشتريات.' : 'البيع يقلل الكمية والشراء يزودها. المبالغ تتحرك في نفس درج المحل وتظهر في التقارير كبنود منفصلة.'}
           </p>
         </div>
         {admin && (
@@ -110,18 +116,22 @@ export const InventoryView: React.FC = () => {
         )}
       </div>
 
-      <div className="grid grid-cols-1 md:grid-cols-3 gap-3 text-xs">
+      <div className="grid grid-cols-4 gap-3 text-xs">
         <div className="bg-dark-900 border border-dark-800 rounded-2xl p-4">
-          <span className="text-slate-400">إجمالي مبيعات المنتجات</span>
-          <p className="text-lg font-black font-mono text-emerald-400 mt-1">{formatCurrency(sumProductSales(movements))}</p>
+          <span className="text-slate-400 font-bold">عدد الأصناف</span>
+          <p className="text-2xl font-black font-mono text-slate-100 mt-1">{products.length}</p>
         </div>
         <div className="bg-dark-900 border border-dark-800 rounded-2xl p-4">
-          <span className="text-slate-400">إجمالي مشتريات المخزن</span>
-          <p className="text-lg font-black font-mono text-amber-400 mt-1">{formatCurrency(sumProductPurchases(movements))}</p>
+          <span className="text-slate-400 font-bold">أصناف منخفضة</span>
+          <p className="text-2xl font-black font-mono text-amber-400 mt-1">{lowCount}</p>
         </div>
         <div className="bg-dark-900 border border-dark-800 rounded-2xl p-4">
-          <span className="text-slate-400">قيمة المخزون الحالي (بسعر الشراء)</span>
-          <p className="text-lg font-black font-mono text-gold-400 mt-1">{formatCurrency(stockValue)}</p>
+          <span className="text-slate-400 font-bold">نفد المخزون</span>
+          <p className="text-2xl font-black font-mono text-red-400 mt-1">{outCount}</p>
+        </div>
+        <div className="bg-dark-900 border border-dark-800 rounded-2xl p-4">
+          <span className="text-slate-400 font-bold">قيمة المخزون (بسعر الشراء)</span>
+          <p className="text-2xl font-black font-mono text-gold-400 mt-1">{formatCurrency(stockValue)}</p>
         </div>
       </div>
 
@@ -140,6 +150,17 @@ export const InventoryView: React.FC = () => {
       </div>
 
       {tab === 'stock' && (
+        <div className="flex items-center gap-3">
+          <input value={search} onChange={e => setSearch(e.target.value)} placeholder="ابحث باسم الصنف" className="bg-dark-850 border border-dark-700 rounded-xl px-3.5 h-11 text-sm text-slate-100 flex-1 focus:outline-none focus:border-gold-500/70" />
+          <div className="flex bg-dark-850 border border-dark-700 rounded-xl p-1 text-xs font-bold">
+            {([['all', 'الكل'], ['low', 'منخفض'], ['out', 'نفد']] as const).map(([id, l]) => (
+              <button key={id} onClick={() => setStatus(id)} className={`px-4 h-9 rounded-lg ${status === id ? 'bg-gold-500 text-dark-950' : 'text-slate-400'}`}>{l}</button>
+            ))}
+          </div>
+        </div>
+      )}
+
+      {tab === 'stock' && (
         <div className="bg-dark-900 border border-dark-800 rounded-3xl overflow-x-auto">
           <table className="w-full text-right text-xs">
             <thead className="bg-dark-800 text-slate-400 border-b border-dark-750">
@@ -155,7 +176,7 @@ export const InventoryView: React.FC = () => {
               {products.length === 0 ? (
                 <tr><td colSpan={5} className="p-10 text-center text-slate-500">لا توجد منتجات بعد. أضف منتج ثم سجل أول شراء له.</td></tr>
               ) : (
-                products.map(p => (
+                shown.map(p => (
                   <tr key={p.id} className="hover:bg-dark-850/50">
                     <td className="p-4 font-bold text-slate-100">{p.name}</td>
                     <td className="p-4 font-mono">
@@ -166,12 +187,16 @@ export const InventoryView: React.FC = () => {
                     <td className="p-4 font-mono text-slate-300">{formatCurrency(p.costPrice)}</td>
                     <td className="p-4">
                       <div className="flex gap-2 justify-center">
-                        <Button size="sm" disabled={p.stock === 0} onClick={() => openAction('SALE', p)}>
-                          <ShoppingCart className="w-4 h-4 ml-1" />بيع
-                        </Button>
-                        <Button size="sm" variant="secondary" onClick={() => openAction('PURCHASE', p)}>
-                          <Truck className="w-4 h-4 ml-1" />شراء
-                        </Button>
+                        {!cashierOn && (
+                          <>
+                            <Button size="sm" disabled={p.stock === 0} onClick={() => openAction('SALE', p)}>
+                              <ShoppingCart className="w-4 h-4 ml-1" />بيع
+                            </Button>
+                            <Button size="sm" variant="secondary" onClick={() => openAction('PURCHASE', p)}>
+                              <Truck className="w-4 h-4 ml-1" />شراء
+                            </Button>
+                          </>
+                        )}
                         {admin && <Button size="sm" variant="ghost" onClick={() => openAction('ADJUSTMENT', p)}>تسوية</Button>}
                       </div>
                     </td>

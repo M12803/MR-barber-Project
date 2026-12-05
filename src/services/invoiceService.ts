@@ -1,7 +1,7 @@
 import { generateId } from '../lib/utils';
 import { maxSeq } from '../lib/seq';
 import { dbStorage } from '../lib/db/storage';
-import { Product, User } from '../types';
+import { DatabaseSchema, Invoice, InvoiceLineRecord, Product, StockMovement, User } from '../types';
 import { buildServiceSale } from './operationService';
 import { requireCashierDesk, requireAdmin } from '../lib/permissions';
 import { requireCashierMode } from './modeGuard';
@@ -14,6 +14,8 @@ export interface InvoiceLine {
   quantity: number; // goods only; services are always 1
   price: number; // service price, sale unit price, or purchase unit cost
   newProduct?: { name: string; salePrice: number }; // purchase of a product that is not in inventory yet
+  /** Employee credited with this line (defaults to the invoice's responsible employee). */
+  employeeId?: string;
 }
 
 /**
@@ -26,8 +28,9 @@ export function checkoutInvoice(
   employeeId: string,
   lines: InvoiceLine[],
   customerName?: string,
-  notes?: string
-): { total: number; lineCount: number; net: number } {
+  notes?: string,
+  opts?: { discount?: number }
+): { total: number; lineCount: number; net: number; invoiceId: string; invoiceNumber: string } {
   requireCashierDesk(actor);
   requireCashierMode();
   if (!lines.length) throw new Error('أضف بنداً واحداً على الأقل');
@@ -40,6 +43,12 @@ export function checkoutInvoice(
   const stockNote = [`الموظف: ${employee.name}`, notes?.trim()].filter(Boolean).join(' - ');
   const mActor = { userId: actor!.id, name: actor!.displayName, role: actor!.role };
 
+  const discount = Number(opts?.discount || 0);
+  if (discount) {
+    requireAdmin(actor); // a discount lowers the cash that enters the drawer: admin only
+    if (!Number.isFinite(discount) || discount < 0) throw new Error('الخصم غير صحيح');
+  }
+  const lineRecords: InvoiceLineRecord[] = [];
   const ops = [] as ReturnType<typeof buildServiceSale>[];
   const moves = [] as ReturnType<typeof buildSaleMovement>[];
   const newProducts: Product[] = [];
@@ -48,9 +57,12 @@ export function checkoutInvoice(
   let spent = 0; // money out (purchases)
   for (const l of lines) {
     if (l.kind === 'service') {
-      const op = buildServiceSale(db, actor, employeeId, l.itemId, opNote, l.price, ops.length);
+      const lineEmp = l.employeeId || employeeId;
+      if (!db.employees.some(e => e.id === lineEmp)) throw new Error('الموظف غير موجود');
+      const op = buildServiceSale(db, actor, lineEmp, l.itemId, opNote, l.price, ops.length);
       ops.push(op);
       total += op.amount;
+      lineRecords.push({ kind: 'service', name: op.serviceName, quantity: 1, unitPrice: op.amount, amount: op.amount, employeeId: op.employeeId, employeeName: op.employeeName });
     } else if (l.kind === 'purchase') {
       let target: { id: string; name: string } | undefined = db.products.find(p => p.id === l.itemId);
       if (!target) {
@@ -69,25 +81,55 @@ export function checkoutInvoice(
       pending[target.id] = (pending[target.id] || 0) - l.quantity;
       moves.push(m);
       spent += m.total;
+      lineRecords.push({ kind: 'purchase', name: m.productName, quantity: m.quantity, unitPrice: m.unitPrice, amount: m.total });
     } else {
       const m = buildSaleMovement(db, l.itemId, l.quantity, l.price, mActor, customer, stockNote, moves.length, pending[l.itemId] || 0);
       pending[l.itemId] = (pending[l.itemId] || 0) + l.quantity;
+      const lineEmp = db.employees.find(e => e.id === (l.employeeId || employeeId));
+      if (!lineEmp) throw new Error('الموظف غير موجود');
+      m.employeeId = lineEmp.id;
+      m.employeeName = lineEmp.name;
       moves.push(m);
       total += m.total;
+      lineRecords.push({ kind: 'product', name: m.productName, quantity: m.quantity, unitPrice: m.unitPrice, amount: m.total, employeeId: lineEmp.id, employeeName: lineEmp.name });
     }
   }
 
-  if (ops.length) {
-    const invId = generateId('inv');
-    const seq = maxSeq(db.operations.map(o => o.invoiceNumber)) + 1;
-    ops.forEach(o => {
-      o.invoiceId = invId;
-      o.invoiceNumber = `INV-${String(seq).padStart(4, '0')}`;
-    });
-  }
+  if (discount > total) throw new Error('الخصم أكبر من إجمالي الفاتورة');
+  const invId = generateId('inv');
+  const seq = maxSeq([...db.operations.map(o => o.invoiceNumber), ...(db.invoices || []).map(i => i.invoiceNumber)]) + 1;
+  const invoiceNumber = `INV-${String(seq).padStart(4, '0')}`;
+  ops.forEach(o => {
+    o.invoiceId = invId;
+    o.invoiceNumber = invoiceNumber;
+  });
+  moves.forEach(m => {
+    m.invoiceId = invId;
+  });
+  const servicesTotal = ops.reduce((t, o) => t + o.amount, 0);
+  const invoice: Invoice = {
+    id: invId,
+    invoiceNumber,
+    createdAt: new Date().toISOString(),
+    employeeId: employee.id,
+    employeeName: employee.name,
+    cashierName: actor!.displayName,
+    cashierUserId: actor!.id,
+    customerName: customer || undefined,
+    notes: notes?.trim() || undefined,
+    lines: lineRecords,
+    servicesTotal,
+    goodsTotal: total - servicesTotal,
+    purchasesTotal: spent,
+    discount: discount || undefined,
+    net: total - discount - spent,
+    paymentMethod: 'CASH',
+  };
 
   // Everything validated: one write.
   dbStorage.updateDb(d => {
+    if (!Array.isArray(d.invoices)) d.invoices = [];
+    d.invoices.unshift(invoice);
     newProducts.forEach(p => d.products.push(p));
     ops.forEach(o => d.operations.unshift(o));
     moves.forEach(m => {
@@ -97,5 +139,78 @@ export function checkoutInvoice(
       d.stockMovements.unshift(m);
     });
   });
-  return { total, lineCount: lines.length, net: total - spent };
+  return { total, lineCount: lines.length, net: total - discount - spent, invoiceId: invId, invoiceNumber };
+}
+
+export interface PurchaseLine {
+  productId: string; // '' = a product not in inventory yet (admin only), fill newProduct
+  quantity: number;
+  unitCost: number;
+  newProduct?: { name: string; salePrice: number };
+}
+
+/**
+ * Record goods bought from a supplier ALL-OR-NOTHING: stock goes up and cash leaves the drawer, in one write.
+ * Same guards as a purchase line on an invoice (cashier desk, cashier mode, new product = admin only).
+ */
+export function recordPurchase(
+  actor: Pick<User, 'id' | 'role' | 'displayName'> | null | undefined,
+  lines: PurchaseLine[],
+  supplierName?: string,
+  notes?: string
+): { total: number; lineCount: number } {
+  requireCashierDesk(actor);
+  requireCashierMode();
+  if (!lines.length) throw new Error('أضف صنفاً واحداً على الأقل');
+  const db = dbStorage.getDb();
+  const supplier = supplierName?.trim();
+  const mActor = { userId: actor!.id, name: actor!.displayName, role: actor!.role };
+  const moves: StockMovement[] = [];
+  const newProducts: Product[] = [];
+  let total = 0;
+  for (const l of lines) {
+    let target: { id: string; name: string } | undefined = db.products.find(p => p.id === l.productId);
+    if (!target) {
+      requireAdmin(actor);
+      if (!l.newProduct) throw new Error('اختر المنتج أو أدخل بيانات المنتج الجديد');
+      if (newProducts.some(p => p.name === l.newProduct!.name.trim())) throw new Error('يوجد منتج بنفس الاسم بالفعل');
+      const np = buildNewProduct(db, l.newProduct.name, l.newProduct.salePrice, l.unitCost);
+      newProducts.push(np);
+      target = np;
+    } else if (!(target as Product).isActive) {
+      throw new Error('هذا المنتج متوقف');
+    }
+    const m = buildPurchaseMovement(target, l.quantity, l.unitCost, mActor, supplier, notes?.trim(), moves.length, db);
+    moves.push(m);
+    total += m.total;
+  }
+  dbStorage.updateDb(d => {
+    newProducts.forEach(p => d.products.push(p));
+    moves.forEach(m => {
+      const p = d.products.find(x => x.id === m.productId)!;
+      p.stock += m.signedQuantity;
+      p.costPrice = m.unitPrice;
+      d.stockMovements.unshift(m);
+    });
+  });
+  return { total, lineCount: lines.length };
+}
+
+/** Saved invoices plus older service-only invoices rebuilt from their operations (newest first). */
+export function listInvoices(db: DatabaseSchema): Invoice[] {
+  const saved = db.invoices || [];
+  const known = new Set(saved.map(i => i.id));
+  const legacy = new Map<string, Invoice>();
+  for (const o of db.operations) {
+    if (!o.invoiceId || known.has(o.invoiceId)) continue;
+    let inv = legacy.get(o.invoiceId);
+    if (!inv) {
+      inv = { id: o.invoiceId, invoiceNumber: o.invoiceNumber || '', createdAt: o.createdAt, employeeId: o.employeeId, employeeName: o.employeeName, cashierName: '-', cashierUserId: '', lines: [], servicesTotal: 0, goodsTotal: 0, purchasesTotal: 0, net: 0, paymentMethod: 'CASH' };
+      legacy.set(o.invoiceId, inv);
+    }
+    inv.lines.push({ kind: 'service', name: o.serviceName, quantity: 1, unitPrice: o.amount, amount: o.amount, employeeId: o.employeeId, employeeName: o.employeeName });
+    inv.servicesTotal += o.amount;
+    inv.net += o.amount;
+  }
+  return [...saved, ...legacy.values()].sort((a, b) => b.createdAt.localeCompare(a.createdAt));
 }

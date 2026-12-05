@@ -13,7 +13,8 @@ export const expenseService = {
     amount: number,
     quantity?: string,
     category?: string,
-    notes?: string
+    notes?: string,
+    receiptImage?: string
   ): ShopExpense {
     requireKnownActor(actor);
     requireCashierRoleOpen(actor);
@@ -42,6 +43,7 @@ export const expenseService = {
       recordedByUserId,
       recordedByName: recordedByName.trim() || 'غير محدد',
       notes: notes?.trim() || '',
+      receiptImage: receiptImage || undefined,
       createdAt: new Date().toISOString(),
     };
 

@@ -15,7 +15,8 @@ export const LoginView: React.FC = () => {
   const [error, setError] = useState('');
   const [isLoading, setIsLoading] = useState(false);
 
-  const activeUsers = db.users.filter(u => u.isActive);
+  // cashier mode ON: the cashier records for the barbers, so only the admin and cashier cards are listed
+  const activeUsers = db.users.filter(u => u.isActive && (db.settings.cashierMode !== true || u.role !== 'EMPLOYEE'));
 
   // When clicking an employee / admin card
   const handleSelectUser = (u: UserType) => {

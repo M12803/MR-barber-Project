@@ -111,6 +111,8 @@ export interface ShopExpense {
   recordedByName: string; // اسم الموظف أو الأدمن اللي اشترى وسجل
   notes?: string;
   createdAt: string; // ISO timestamp
+  /** Optional photo of the paper receipt (small JPEG data URL). Missing on older expenses. */
+  receiptImage?: string;
 }
 
 export interface Product {
@@ -145,6 +147,11 @@ export interface StockMovement {
   isVoided?: boolean;
   voidedAt?: string;
   voidNote?: string;
+  /** Invoice this goods line belongs to (missing on older rows and on standalone sales/purchases). */
+  invoiceId?: string;
+  /** Employee credited with a goods line sold on an invoice (missing on older rows). */
+  employeeId?: string;
+  employeeName?: string;
 }
 
 /** Nothing is ever hard-deleted: a "deleted" record moves here with who/when, and can be restored. */
@@ -169,6 +176,44 @@ export interface AuditEntry {
   label: string;
 }
 
+/** One line of a saved invoice, copied at the moment of sale (never recalculated). */
+export interface InvoiceLineRecord {
+  kind: 'service' | 'product' | 'purchase';
+  name: string;
+  quantity: number;
+  unitPrice: number;
+  amount: number;
+  employeeId?: string;
+  employeeName?: string;
+}
+
+/**
+ * Snapshot of a recorded invoice, written in the SAME single write as its sales and stock rows.
+ * Receipts and the invoice history read from it. Missing on older data: the history rebuilds
+ * service-only invoices from their operations.
+ */
+export interface Invoice {
+  id: string;
+  invoiceNumber: string;
+  createdAt: string;
+  employeeId: string; // responsible employee
+  employeeName: string;
+  cashierName: string; // who recorded it
+  cashierUserId: string;
+  customerName?: string;
+  notes?: string;
+  lines: InvoiceLineRecord[];
+  servicesTotal: number;
+  goodsTotal: number;
+  purchasesTotal: number;
+  /** Admin-only discount, taken off the cash that enters the drawer. */
+  discount?: number;
+  /** Cash that entered (or, if negative, left) the drawer for this invoice. */
+  net: number;
+  /** Always cash today: every drawer entry is cash. */
+  paymentMethod: 'CASH';
+}
+
 export interface DatabaseSchema {
   version: number;
   settings: ShopSettings;
@@ -189,4 +234,6 @@ export interface DatabaseSchema {
   trash: TrashItem[];
   /** Who voided / restored what, and when */
   auditLog: AuditEntry[];
+  /** Invoice snapshots for receipts and history (optional: missing on older data) */
+  invoices?: Invoice[];
 }
