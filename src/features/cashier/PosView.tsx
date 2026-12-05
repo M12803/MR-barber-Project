@@ -37,7 +37,6 @@ export const PosView: React.FC<{ mode?: 'service' | 'goods' }> = ({ mode = 'serv
   const [customer, setCustomer] = useState('');
   const [notes, setNotes] = useState('');
   const [lines, setLines] = useState<Line[]>([]);
-  const [tab, setTab] = useState<'service' | 'product'>(goods ? 'product' : 'service');
   const [q, setQ] = useState('');
   const [err, setErr] = useState('');
   const [saved, setSaved] = useState<Invoice | null>(null);

@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { useApp } from '../../context/AppContext';
 import { formatCurrency, formatDateTime } from '../../lib/utils';
-import { productService, sumProductPurchases, sumProductSales } from '../../services/productService';
+import { productService } from '../../services/productService';
 import { Product, StockMovementType } from '../../types';
 import { Button } from '../../components/ui/Button';
 import { Badge } from '../../components/ui/Badge';

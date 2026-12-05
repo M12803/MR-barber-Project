@@ -32,7 +32,7 @@ export const CashierHome: React.FC = () => {
       <div className="grid grid-cols-4 gap-4">
         <StatCard label="مبيعات اليوم" value={formatCurrency(f.sales)} tone="gold" hint={`خدمات ${formatCurrency(f.servicesSales)} · منتجات ${formatCurrency(f.goodsSales)}`} />
         <StatCard label="فواتير اليوم" value={f.invoiceCount} hint="عدد الفواتير المسجلة" />
-        <StatCard label="داخل الدرج اليوم" value={formatCurrency(f.cashIn)} tone="green" hint={f.repaid ? `يشمل سداد سلف ${formatCurrency(f.repaid)}` : 'مبيعات بعد الخصم + سداد'} />
+        <StatCard label="داخل الدرج اليوم" value={formatCurrency(f.cashIn)} tone="green" hint={f.repaid ? `يشمل سداد سلف ${formatCurrency(f.repaid)}` : 'مبيعات اليوم + سداد'} />
         <StatCard label="مصروفات اليوم" value={formatCurrency(f.expenses)} tone="red" hint={`خارج الدرج الإجمالي ${formatCurrency(f.cashOut)}`} />
       </div>
 
