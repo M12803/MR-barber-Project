@@ -5,6 +5,7 @@ import { DatabaseSchema, Invoice, InvoiceLineRecord, Product, StockMovement, Use
 import { buildServiceSale } from './operationService';
 import { requireCashierDesk, requireAdmin } from '../lib/permissions';
 import { requireCashierMode, requireStockDesk } from './modeGuard';
+import { writeAudit } from './trashService';
 import { buildSaleMovement, buildPurchaseMovement, buildNewProduct } from './productService';
 
 export interface InvoiceLine {
@@ -68,7 +69,7 @@ export function checkoutInvoice(
       const op = buildServiceSale(db, actor, lineEmp, l.itemId, opNote, l.price, ops.length);
       ops.push(op);
       total += op.amount;
-      lineRecords.push({ kind: 'service', name: op.serviceName, quantity: 1, unitPrice: op.amount, amount: op.amount, employeeId: op.employeeId, employeeName: op.employeeName });
+      lineRecords.push({ kind: 'service', name: op.serviceName, quantity: 1, unitPrice: op.amount, amount: op.amount, employeeId: op.employeeId, employeeName: op.employeeName, operationId: op.id });
     } else if (l.kind === 'purchase') {
       let target: { id: string; name: string } | undefined = db.products.find(p => p.id === l.itemId);
       if (!target) {
@@ -97,7 +98,7 @@ export function checkoutInvoice(
       m.employeeName = lineEmp.name;
       moves.push(m);
       total += m.total;
-      lineRecords.push({ kind: 'product', name: m.productName, quantity: m.quantity, unitPrice: m.unitPrice, amount: m.total, employeeId: lineEmp.id, employeeName: lineEmp.name });
+      lineRecords.push({ kind: 'product', name: m.productName, quantity: m.quantity, unitPrice: m.unitPrice, amount: m.total, employeeId: lineEmp.id, employeeName: lineEmp.name, movementId: m.id });
     }
   }
 
@@ -218,4 +219,57 @@ export function listInvoices(db: DatabaseSchema): Invoice[] {
     inv.net += o.amount;
   }
   return [...saved, ...legacy.values()].sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+}
+
+/** Quantity of a sold product row already given back (live returns only). */
+export function returnedQty(db: DatabaseSchema, saleMovementId: string): number {
+  return (db.stockMovements || []).filter(m => m.type === 'RETURN' && !m.isVoided && m.returnOfMovementId === saleMovementId).reduce((s, m) => s + m.quantity, 0);
+}
+
+/**
+ * Product return, admin only. Gives back part or all of a sold product line: stock goes back up and the cash
+ * leaves the drawer at the price the customer paid, in one write, linked to the original invoice. Services can never be returned.
+ */
+export function returnProduct(
+  actor: Pick<User, 'id' | 'role' | 'displayName'> | null | undefined,
+  saleMovementId: string,
+  quantity: number,
+  note?: string
+): StockMovement {
+  requireAdmin(actor);
+  const db = dbStorage.getDb();
+  const sale = (db.stockMovements || []).find(m => m.id === saleMovementId);
+  if (!sale || sale.type !== 'SALE' || !sale.invoiceId) throw new Error('هذا البند ليس بيع منتج على فاتورة');
+  if (sale.isVoided) throw new Error('هذا البيع ملغي');
+  if (!Number.isInteger(quantity) || quantity <= 0) throw new Error('الكمية يجب أن تكون عدداً صحيحاً أكبر من صفر');
+  const left = sale.quantity - returnedQty(db, sale.id);
+  if (quantity > left) throw new Error(`المتاح للإرجاع ${left} فقط`);
+  if (!db.products.some(p => p.id === sale.productId)) throw new Error('المنتج غير موجود');
+  const seq = maxSeq((db.stockMovements || []).map(m => m.movementNumber)) + 1;
+  const mv: StockMovement = {
+    id: generateId('stk'),
+    movementNumber: `STK-${String(seq).padStart(4, '0')}`,
+    type: 'RETURN',
+    productId: sale.productId,
+    productName: sale.productName,
+    quantity,
+    signedQuantity: quantity,
+    unitPrice: sale.unitPrice,
+    total: quantity * sale.unitPrice,
+    partyName: sale.partyName,
+    notes: note?.trim() || undefined,
+    recordedByUserId: actor!.id,
+    recordedByName: actor!.displayName,
+    createdAt: new Date().toISOString(),
+    invoiceId: sale.invoiceId,
+    employeeId: sale.employeeId,
+    employeeName: sale.employeeName,
+    returnOfMovementId: sale.id,
+  };
+  dbStorage.updateDb(d => {
+    d.products.find(p => p.id === sale.productId)!.stock += quantity;
+    d.stockMovements.unshift(mv);
+    writeAudit(d, { role: 'ADMIN', id: actor!.id, displayName: actor!.displayName }, 'RETURN_PRODUCT', `${mv.movementNumber} ${mv.productName} x${quantity} (${sale.movementNumber})`);
+  });
+  return mv;
 }

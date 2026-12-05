@@ -93,9 +93,11 @@ export const operationService = {
     id: string,
     serviceName: string,
     amount: number,
-    adminNote: string
+    adminNote: string,
+    employeeId?: string
   ): void {
     requireAdmin(actor);
+    if (employeeId && !dbStorage.getDb().employees.some(e => e.id === employeeId && e.isActive)) throw new Error('الموظف غير موجود');
     if (!Number.isFinite(amount) || amount <= 0) throw new Error('المبلغ غير صحيح');
     if (!serviceName.trim()) throw new Error('اسم الخدمة مطلوب');
     if (!dbStorage.getDb().operations.some(o => o.id === id)) throw new Error('العملية غير موجودة');
@@ -109,6 +111,24 @@ export const operationService = {
       );
       // a renamed sale no longer belongs to the listed service: reports then group it by its saved name
       if (op.serviceName !== serviceName.trim()) op.serviceId = undefined;
+      const newEmp = employeeId ? d.employees.find(e => e.id === employeeId) : undefined;
+      if (newEmp && newEmp.id !== op.employeeId) {
+        writeAudit(d, { role: 'ADMIN', id: (actor as any)?.id, displayName: actor?.displayName }, 'EDIT_OPERATION', `${op.operationNumber}: الموظف ${op.employeeName} -> ${newEmp.name}`);
+        op.employeeId = newEmp.id;
+        op.employeeName = newEmp.name;
+      }
+      // keep the invoice snapshot in step with the corrected service line
+      const inv = op.invoiceId ? (d.invoices || []).find(i => i.id === op.invoiceId) : undefined;
+      const line = inv?.lines.find(l => l.operationId === op.id);
+      if (inv && line) {
+        inv.servicesTotal += amount - line.amount;
+        inv.net += amount - line.amount;
+        line.name = serviceName.trim();
+        line.unitPrice = amount;
+        line.amount = amount;
+        line.employeeId = op.employeeId;
+        line.employeeName = op.employeeName;
+      }
       op.serviceName = serviceName.trim();
       op.amount = amount;
       op.isModifiedByAdmin = true;

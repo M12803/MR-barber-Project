@@ -132,7 +132,7 @@ export const SafetyView: React.FC = () => {
           {db.auditLog.length === 0 && <p className="text-slate-500">لا توجد أحداث.</p>}
           {db.auditLog.map(a => (
             <div key={a.id} className="bg-dark-850 rounded-xl px-3 py-2 flex justify-between gap-3">
-              <span>{a.action === 'VOID' || a.action === 'VOID_STOCK' ? 'حذف' : a.action === 'RESTORE' || a.action === 'RESTORE_STOCK' ? 'استرجاع' : 'استعادة نسخة'} - {a.label}</span>
+              <span>{a.action === 'VOID' || a.action === 'VOID_STOCK' ? 'حذف' : a.action === 'RETURN_PRODUCT' ? 'مرتجع منتج' : a.action === 'RESTORE' || a.action === 'RESTORE_STOCK' ? 'استرجاع' : 'استعادة نسخة'} - {a.label}</span>
               <span className="text-slate-500 whitespace-nowrap">{a.byName}، {formatDateTime(a.at)}</span>
             </div>
           ))}

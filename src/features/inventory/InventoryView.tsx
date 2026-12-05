@@ -15,6 +15,7 @@ const typeLabel: Record<StockMovementType, string> = {
   SALE: 'بيع لزبون',
   PURCHASE: 'شراء للمخزن',
   ADJUSTMENT: 'تسوية جرد',
+  RETURN: 'مرتجع منتج',
 };
 
 export const InventoryView: React.FC = () => {

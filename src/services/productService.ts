@@ -16,7 +16,8 @@ const live = (m: StockMovement) => !m.isVoided;
 
 /** Cash that entered the shared drawer from product sales (non-voided). */
 export function sumProductSales(list: StockMovement[]): number {
-  return list.filter(m => live(m) && m.type === 'SALE').reduce((s, m) => s + m.total, 0);
+  // returns give the money back: cash in from sales minus cash out for returns
+  return list.filter(m => live(m)).reduce((s, m) => s + (m.type === 'SALE' ? m.total : m.type === 'RETURN' ? -m.total : 0), 0);
 }
 
 /** Cash that left the shared drawer for product purchases (non-voided). */
@@ -252,6 +253,9 @@ export const productService = {
     if (m.isVoided) throw new Error('الحركة ملغاة بالفعل');
     const product = db.products.find(p => p.id === m.productId);
     if (!product) throw new Error('المنتج غير موجود');
+    if (m.type === 'SALE' && db.stockMovements.some(r => r.type === 'RETURN' && !r.isVoided && r.returnOfMovementId === m.id)) {
+      throw new Error('لهذا البيع مرتجع. ألغِ المرتجع أولاً.');
+    }
     if (product.stock - m.signedQuantity < 0) {
       throw new Error('لا يمكن إلغاء هذه الحركة لأن الكمية الحالية لا تكفي لعكسها');
     }
@@ -274,6 +278,7 @@ export const productService = {
     if (!m || !m.isVoided) throw new Error('الحركة غير ملغاة');
     const product = db.products.find(p => p.id === m.productId);
     if (!product) throw new Error('المنتج غير موجود');
+    if (m.type === 'RETURN' && db.stockMovements.some(s => s.id === m.returnOfMovementId && s.isVoided)) throw new Error('البيع الأصلي ملغي');
     if (product.stock + m.signedQuantity < 0) throw new Error('المخزون الحالي لا يكفي لاسترجاع هذه الحركة');
     dbStorage.updateDb(d => {
       const mv = d.stockMovements.find(x => x.id === id)!;

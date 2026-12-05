@@ -321,7 +321,7 @@ export const reportService = {
     const moveData = (db.stockMovements || []).map(m => ({
       'الكود': m.movementNumber,
       'التاريخ': formatDateTime(m.createdAt),
-      'النوع': m.type === 'SALE' ? 'بيع' : m.type === 'PURCHASE' ? 'شراء' : 'تسوية',
+      'النوع': m.type === 'SALE' ? 'بيع' : m.type === 'PURCHASE' ? 'شراء' : m.type === 'RETURN' ? 'مرتجع' : 'تسوية',
       'المنتج': m.productName,
       'الكمية': m.signedQuantity,
       'سعر الوحدة': m.unitPrice,

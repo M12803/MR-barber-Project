@@ -126,7 +126,7 @@ export interface Product {
   createdAt: string;
 }
 
-export type StockMovementType = 'SALE' | 'PURCHASE' | 'ADJUSTMENT';
+export type StockMovementType = 'SALE' | 'PURCHASE' | 'ADJUSTMENT' | 'RETURN';
 
 /** Immutable ledger row. Stock and drawer cash are both derived from these. */
 export interface StockMovement {
@@ -152,6 +152,8 @@ export interface StockMovement {
   /** Employee credited with a goods line sold on an invoice (missing on older rows). */
   employeeId?: string;
   employeeName?: string;
+  /** RETURN rows: the SALE row this return gives back (cash out, stock back in). */
+  returnOfMovementId?: string;
 }
 
 /** Nothing is ever hard-deleted: a "deleted" record moves here with who/when, and can be restored. */
@@ -172,7 +174,7 @@ export interface AuditEntry {
   at: string;
   byUserId: string;
   byName: string;
-  action: 'VOID' | 'RESTORE' | 'VOID_STOCK' | 'RESTORE_STOCK' | 'RESTORE_BACKUP' | 'RESET' | 'EDIT_OPERATION' | 'SETTINGS' | 'USER';
+  action: 'VOID' | 'RESTORE' | 'VOID_STOCK' | 'RETURN_PRODUCT' | 'RESTORE_STOCK' | 'RESTORE_BACKUP' | 'RESET' | 'EDIT_OPERATION' | 'SETTINGS' | 'USER';
   label: string;
 }
 
@@ -185,6 +187,10 @@ export interface InvoiceLineRecord {
   amount: number;
   employeeId?: string;
   employeeName?: string;
+  /** Service lines: the operation row this line created (lets an admin edit show on the invoice). */
+  operationId?: string;
+  /** Product lines: the stock movement this line created (lets a return point back to it). */
+  movementId?: string;
 }
 
 /**
