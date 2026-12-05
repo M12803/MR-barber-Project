@@ -53,6 +53,7 @@ export const Sidebar: React.FC = () => {
         { id: 'operations', label: 'العمليات والسلف والمصاريف', icon: Receipt, badge: pendingAdvances > 0 ? pendingAdvances : undefined },
         { id: 'pricing', label: 'الخدمات والأسعار', icon: Tag },
         ...(cashierOn ? [] : [
+          { id: 'pos', label: 'فاتورة جديدة', icon: FilePlus2 },
           { id: 'sell', label: 'بيع منتجات', icon: Tag },
           { id: 'purchases', label: 'شراء منتجات', icon: ShoppingCart },
           { id: 'inventory', label: 'المخزن والمنتجات', icon: Package },

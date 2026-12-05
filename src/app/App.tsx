@@ -110,8 +110,9 @@ export const AppContent: React.FC = () => {
         return <PosView key="goods" mode="goods" />;
       case 'purchases':
         return <PurchasesView />;
-      case 'cashier':
       case 'pos':
+        return <PosView key="service" mode="service" />;
+      case 'cashier':
       case 'invoices':
       case 'advances':
       case 'expenses':

@@ -157,7 +157,7 @@ export const PosView: React.FC<{ mode?: 'service' | 'goods' }> = ({ mode = 'serv
         </div>
         <div className="flex gap-3">
           <Button className="h-12 px-8" onClick={reset}><FilePlus2 className="w-5 h-5" />فاتورة جديدة</Button>
-          <Button variant="secondary" className="h-12 px-6" onClick={() => setCurrentView(isBarber ? 'employee-home' : 'invoices')}><Receipt className="w-5 h-5" />{isBarber ? 'حسابي' : 'سجل الفواتير'}</Button>
+          <Button variant="secondary" className="h-12 px-6" onClick={() => setCurrentView(isBarber ? 'employee-home' : db.settings.cashierMode === true ? 'invoices' : 'operations')}><Receipt className="w-5 h-5" />{isBarber ? 'حسابي' : db.settings.cashierMode === true ? 'سجل الفواتير' : 'سجل العمليات'}</Button>
         </div>
       </Page>
     );
