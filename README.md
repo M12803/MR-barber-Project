@@ -21,6 +21,7 @@ Stack: React, TypeScript, Vite. Data is stored in the browser on the laptop (no 
 - [Demo logins](#demo-logins)
 - [Data, backup and export](#data-and-backup)
 - [Project structure](#project-structure)
+- [Operations guide in Arabic (docs/دليل-التشغيل.md)](docs/%D8%AF%D9%84%D9%8A%D9%84-%D8%A7%D9%84%D8%AA%D8%B4%D8%BA%D9%8A%D9%84.md): step-by-step for the shop owner
 
 ## Features
 
@@ -197,8 +198,15 @@ Needs: Windows with PowerShell (included in Windows) and Microsoft Edge or Googl
 
 1. Download or clone the project (see above) and open the folder.
 2. Double-click `تشغيل_الصالون.bat`.
-3. A small server starts from `scripts\server.ps1`, serving `dist/` at `http://localhost:5173`. After about 2 seconds the app opens in its own window (Edge app mode; if Edge is missing it tries Chrome, then the default browser).
-4. Keep the black server window open while you work. Close it to stop the app.
+3. `scripts\launch.ps1` checks port 5173:
+   - Free: it starts the server from `scripts\server.ps1` on 5173.
+   - Held by this same app serving this same folder: it does not start a second copy; it just opens the browser on that address.
+   - Held by an older server of this app (a copy started before the latest build): it stops that old server and starts a fresh one on 5173, so the address and the saved data stay the same and you never see an old build.
+   - Held by another program: it serves on the next free port (5174, 5175, ... up to 5182) and prints a warning that data is per address, so the app will look empty on a new port.
+4. The server runs hidden; there is no black window to keep open. The launcher prints, in its own window, the address it opened and the folder it is serving, and that window stays about 10 seconds so you can read it. The app opens in its own window (Edge app mode; if Edge is missing it tries Chrome, then the default browser).
+5. To stop the app, double-click `scripts\stop-server.bat`. Closing the browser window alone does not stop the server, and that is fine: the next launch reuses it.
+
+Note: the launcher scripts were written and reviewed from their source; they have not been run on a Windows machine in this session.
 
 ### Path 2: developer path
 

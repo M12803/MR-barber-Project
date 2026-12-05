@@ -14,8 +14,8 @@ export const QuickSwitchModal: React.FC<QuickSwitchModalProps> = ({ isOpen, onCl
   const [pin, setPin] = useState<string>('');
   const [error, setError] = useState<string>('');
 
-  // cashier mode ON: the cashier records for the barbers, so only the admin and cashier cards are listed
-  const activeUsers = db.users.filter(u => u.isActive && (db.settings.cashierMode !== true || u.role !== 'EMPLOYEE'));
+  // cashier mode ON: only admin and cashier cards; employee mode: hide cashier card
+  const activeUsers = db.users.filter(u => u.isActive && (db.settings.cashierMode === true ? u.role !== 'EMPLOYEE' : u.role !== 'CASHIER'));
   const selectedUser = activeUsers.find(u => u.id === selectedUserId);
 
   const handleDigit = (d: string) => {

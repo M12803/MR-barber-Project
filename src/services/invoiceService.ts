@@ -36,6 +36,9 @@ export function checkoutInvoice(
     // product sale only: admin, cashier (cashier mode) or the barber himself (employee mode). Money goes to the drawer, not to his account.
     requireStockDesk(actor);
     if (actor?.role === 'EMPLOYEE' && actor.employeeId !== employeeId) throw new Error('يمكنك تسجيل البيع باسمك فقط');
+  } else if (actor?.role === 'ADMIN' && lines.length && lines.every(l => l.kind === 'service')) {
+    // admin can record service-only invoices in employee mode as well as cashier mode
+    requireCashierDesk(actor);
   } else {
     requireCashierDesk(actor);
     requireCashierMode();

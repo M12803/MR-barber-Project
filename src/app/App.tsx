@@ -110,9 +110,11 @@ export const AppContent: React.FC = () => {
         return <PosView key="goods" mode="goods" />;
       case 'purchases':
         return <PurchasesView />;
-      case 'cashier':
       case 'pos':
+        return <PosView key="service" mode="service" />;
       case 'invoices':
+        return <InvoicesView />;
+      case 'cashier':
       case 'advances':
       case 'expenses':
         return db.settings.cashierMode === true ? cashierPage(currentView) : <AdminDashboard />;
