@@ -6,15 +6,18 @@ echo        إنشاء أيقونة صالون محمد رمضان على سطح
 echo ====================================================
 echo.
 
-rem 1. Try VBScript method (Native Windows 7, 8, 10, 11)
-cscript //nologo "%~dp0create_shortcut.vbs" > nul 2>&1
-
-rem 2. Fallback to PowerShell SpecialFolders
-powershell -NoProfile -ExecutionPolicy Bypass -Command "$s=(New-Object -COM WScript.Shell);$d=$s.SpecialFolders.Item('Desktop');$p=(Resolve-Path '%~dp0..').Path;$lnk=$s.CreateShortcut(\"$d\صالون محمد رمضان.lnk\");$lnk.TargetPath=\"$p\تشغيل_الصالون.bat\";$lnk.WorkingDirectory=\"$p\";$lnk.Save()" > nul 2>&1
+powershell -NoProfile -ExecutionPolicy Bypass -File "%~dp0create-shortcut.ps1"
+if errorlevel 1 (
+  echo.
+  echo حصلت مشكلة. اقرأ الرسالة اللي فوق.
+  pause
+  exit /b 1
+)
 
 echo.
 echo ====================================================
-echo  [تم بنجاح] ظهرت الآن أيقونة «صالون محمد رمضان» على سطح المكتب!
+echo  تم. دوس دبل كليك على أيقونة «صالون محمد رمضان» على سطح المكتب.
 echo ====================================================
 echo.
 pause
+exit /b 0

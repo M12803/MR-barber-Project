@@ -23,6 +23,7 @@ import { SafetyView } from '../features/safety/SafetyView';
 import { backupService, snapshotStatus } from '../services/backupService';
 import { RecoveryView } from '../features/safety/RecoveryView';
 import { dbStorage } from '../lib/db/storage';
+import { serverStore } from '../lib/db/serverStore';
 import { isValidRole } from '../lib/permissions';
 import { PricingView } from '../features/pricing/PricingView';
 import { ReportsView } from '../features/reports/ReportsView';
@@ -34,11 +35,11 @@ export const AppContent: React.FC = () => {
   const [recoveryMsg, setRecoveryMsg] = useState('');
   // 'checking' while we try to restore unreadable data; 'blocked' when the admin must choose how to recover
   const [dataState, setDataState] = useState<'ok' | 'checking' | 'blocked'>(dbStorage.wasCorrupt || dbStorage.startedFresh ? 'checking' : 'ok');
-  const [health, setHealth] = useState({ saveFailed: false, saveError: '', snapOk: true, snapError: '', otherTab: false });
+  const [health, setHealth] = useState({ saveFailed: false, saveError: '', snapOk: true, snapError: '', otherTab: false, server: serverStore.state, serverErr: '' });
   useEffect(() => {
     const t = setInterval(() => {
       setHealth(h => {
-        const n = { saveFailed: dbStorage.saveFailed, saveError: dbStorage.saveError, snapOk: snapshotStatus.ok, snapError: snapshotStatus.error, otherTab: dbStorage.otherTabOpen };
+        const n = { saveFailed: dbStorage.saveFailed, saveError: dbStorage.saveError, snapOk: snapshotStatus.ok, snapError: snapshotStatus.error, otherTab: dbStorage.otherTabOpen, server: serverStore.state, serverErr: serverStore.lastError };
         return JSON.stringify(n) === JSON.stringify(h) ? h : n;
       });
     }, 1500);
@@ -149,6 +150,9 @@ export const AppContent: React.FC = () => {
             )}
           {health.saveFailed && (
             <div className="bg-red-600/25 border-b border-red-500 text-red-200 text-xs font-black px-5 py-2">تحذير: البيانات لا تُحفظ على الجهاز الآن. {health.saveError}</div>
+          )}
+          {health.server === 'offline' && (
+            <div className="bg-red-600/25 border-b border-red-500 text-red-200 text-xs font-black px-5 py-2">تحذير: مش قادر أكتب في ملف البيانات على الجهاز دلوقتي. التغييرات محفوظة مؤقتاً في المتصفح وهتتحفظ لوحدها أول ما يرجع. سيب النافذة مفتوحة، أو اقفل البرنامج وشغّله تاني من الاختصار.</div>
           )}
           {!health.snapOk && (
             <div className="bg-red-500/15 border-b border-red-500/40 text-red-300 text-xs font-bold px-5 py-2">{health.snapError}</div>

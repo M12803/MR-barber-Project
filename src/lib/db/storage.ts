@@ -2,6 +2,7 @@ import { DatabaseSchema } from '../../types';
 import { INITIAL_DATABASE } from './mockData';
 import { requireAdmin, isValidRole, RoleActor } from '../permissions';
 import { generateId } from '../utils';
+import { serverStore } from './serverStore';
 
 type ResetActor = (RoleActor & { id?: string; displayName?: string }) | null | undefined;
 
@@ -22,6 +23,96 @@ export class StorageEngine {
       StorageEngine.instance = new StorageEngine();
     }
     return StorageEngine.instance;
+  }
+
+  /**
+   * Load the data file from this machine before the first screen is drawn.
+   * The file on disk is the source of truth; the browser copy is a crash journal and the offline fallback.
+   */
+  public async hydrate(): Promise<void> {
+    if (typeof window === 'undefined') return;
+    const serverJson = await serverStore.load();
+    serverStore.onAdopt = json => this.adoptServerDoc(json);
+
+    const local = this.parseUsable(this.readLocalRaw());
+    const server = this.parseUsable(serverJson);
+
+    if (server && (server.rev || 0) >= (local ? local.rev || 0 : 0)) {
+      this.memoryDb = server;
+      this.wasCorrupt = false;
+      this.startedFresh = false;
+      try {
+        localStorage.setItem(DB_STORAGE_KEY, serverJson as string);
+      } catch {
+        /* ignore */
+      }
+    } else if (local) {
+      // No file yet (first run of this version) or the browser holds a write the file never received.
+      this.memoryDb = local;
+      this.wasCorrupt = false;
+      this.startedFresh = false;
+      this.persist();
+    } else if (serverStore.state === 'local') {
+      // No data API at all (npm run dev, file://): keep the browser-only behaviour.
+      this.init();
+      return;
+    } else {
+      // Very first run: start from the default data and write the file straight away.
+      this.memoryDb = JSON.parse(JSON.stringify(INITIAL_DATABASE));
+      this.persist();
+    }
+    this.setupTabSync();
+    this.notifyListeners();
+  }
+
+  /** Another window wrote a newer document to the file: show it instead of overwriting it. */
+  private adoptServerDoc(json: string): void {
+    const parsed = this.parseUsable(json);
+    if (!parsed) return;
+    this.memoryDb = parsed;
+    this.otherTabOpen = true;
+    try {
+      localStorage.setItem(DB_STORAGE_KEY, json);
+    } catch {
+      /* ignore */
+    }
+    this.notifyListeners(json);
+  }
+
+  private readLocalRaw(): string | null {
+    try {
+      return localStorage.getItem(DB_STORAGE_KEY);
+    } catch {
+      return null;
+    }
+  }
+
+  /** Parse a stored document and fill what an older one lacks; null when it is not usable data. */
+  private parseUsable(raw: string | null | undefined): DatabaseSchema | null {
+    if (!raw) return null;
+    try {
+      const parsed = JSON.parse(raw);
+      if (!this.normalize(parsed)) return null;
+      if (!Array.isArray(parsed.users)) return null;
+      if (!parsed.users.some((u: any) => u && u.role === 'ADMIN' && u.isActive !== false)) return null;
+      return parsed as DatabaseSchema;
+    } catch {
+      return null;
+    }
+  }
+
+  /** Bump the revision, then serialize: the file and the browser copy carry the same number. */
+  private nextRev(): string {
+    const db = this.memoryDb!;
+    db.rev = (typeof db.rev === 'number' ? db.rev : 0) + 1;
+    db.savedAt = new Date().toISOString();
+    return JSON.stringify(db);
+  }
+
+  /** A replacement document keeps the revision of the data it replaces, so it is never rejected as older. */
+  private keepRev(prev: number): void {
+    if (!this.memoryDb) return;
+    this.memoryDb.rev = Math.max(prev || 0, this.memoryDb.rev || 0);
   }
 
   private init(): void {
@@ -145,7 +236,7 @@ export class StorageEngine {
     updater(this.memoryDb!);
     this.prune(this.memoryDb!);
     // Serialize ONCE and share it with the save, the snapshot and the screen refresh.
-    const json = JSON.stringify(this.memoryDb);
+    const json = this.nextRev();
     this.persist(json);
     this.notifyListeners(json);
     this.snapshotHook?.('auto', json);
@@ -175,15 +266,21 @@ export class StorageEngine {
       this.saveError = 'بيانات الجهاز تالفة ولم تُستعد بعد؛ لا يتم الحفظ حتى تختار طريقة الاستعادة.';
       return;
     }
+    const payload = json ?? this.nextRev();
+    let localOk = true;
     try {
-      localStorage.setItem(DB_STORAGE_KEY, json ?? JSON.stringify(this.memoryDb));
-      this.saveFailed = false;
-      this.saveError = '';
+      localStorage.setItem(DB_STORAGE_KEY, payload);
     } catch (e) {
       console.error('Failed to persist database to localStorage:', e);
-      this.saveFailed = true;
-      this.saveError = 'تعذر حفظ البيانات على الجهاز (المساحة ممتلئة أو التخزين محظور). التغييرات الأخيرة غير محفوظة.';
+      localOk = false;
     }
+    // The real store: the JSON file on this machine (no-op when there is no data API).
+    serverStore.save(payload);
+    const onDisk = serverStore.state !== 'local';
+    this.saveFailed = !localOk && !onDisk;
+    this.saveError = this.saveFailed
+      ? 'تعذر حفظ البيانات على الجهاز (المساحة ممتلئة أو التخزين محظور). التغييرات الأخيرة غير محفوظة.'
+      : '';
   }
 
   public subscribe(listener: (db: DatabaseSchema) => void): () => void {
@@ -274,12 +371,14 @@ export class StorageEngine {
     if (!checked.db) return { success: false, message: checked.error! };
     if (!this.wasCorrupt) this.snapshotHook?.('pre-restore', JSON.stringify(this.getDb()));
     const keepAudit = !this.wasCorrupt ? this.getDb().auditLog : [];
+    const prevRev = this.getDb().rev || 0;
     this.memoryDb = checked.db;
+    this.keepRev(prevRev);
     this.wasCorrupt = false;
     if (actor !== 'SYSTEM') {
       this.memoryDb.auditLog = [{ id: generateId('aud'), at: new Date().toISOString(), byUserId: actor?.id || '', byName: actor?.displayName || 'الأدمن', action: 'RESTORE_BACKUP' as const, label: 'استعادة نسخة احتياطية' }, ...(this.memoryDb.auditLog || []), ...keepAudit.filter(k => !(this.memoryDb!.auditLog || []).some(x => x.id === k.id))];
     }
-    const json = JSON.stringify(this.memoryDb);
+    const json = this.nextRev();
     this.persist(json);
     this.notifyListeners(json);
     return { success: !this.saveFailed, message: this.saveFailed ? this.saveError : 'تم استعادة قاعدة البيانات بنجاح.' };
@@ -288,8 +387,10 @@ export class StorageEngine {
   /** The admin chose to start with fresh data after unreadable data (the raw copy stays in CORRUPT_KEY). */
   public startFreshAfterCorruption(actor: 'SYSTEM'): void {
     if (actor !== 'SYSTEM') return;
+    const prevRev = this.memoryDb ? this.memoryDb.rev || 0 : 0;
     this.wasCorrupt = false;
     this.memoryDb = JSON.parse(JSON.stringify(INITIAL_DATABASE));
+    this.keepRev(prevRev);
     this.persist();
     this.notifyListeners();
   }
@@ -314,8 +415,9 @@ export class StorageEngine {
     this.snapshotHook?.('pre-reset', JSON.stringify(before));
     const keep = { auditLog: before.auditLog, trash: before.trash } as DatabaseSchema;
     this.memoryDb = JSON.parse(JSON.stringify(INITIAL_DATABASE));
+    this.keepRev(before.rev || 0);
     this.resetAudit(actor, 'ضبط المصنع (كل البيانات)', keep);
-    const json = JSON.stringify(this.memoryDb);
+    const json = this.nextRev();
     this.persist(json);
     this.notifyListeners(json);
   }
@@ -341,7 +443,7 @@ export class StorageEngine {
     current.invoices = [];
     current.trash = current.trash || [];
     this.resetAudit(actor, 'بدء اليوم الأول (تصفير العمليات والسلف والمصروفات والمخزون)', { auditLog: current.auditLog, trash: current.trash } as DatabaseSchema);
-    const json = JSON.stringify(current);
+    const json = this.nextRev();
     this.persist(json);
     this.notifyListeners(json);
   }

@@ -244,4 +244,8 @@ export interface DatabaseSchema {
   auditLog: AuditEntry[];
   /** Invoice snapshots for receipts and history (optional: missing on older data) */
   invoices?: Invoice[];
+  /** Revision number, bumped on every save. Decides which copy is newer: the data file or the browser copy. */
+  rev?: number;
+  /** When this revision was saved (ISO) */
+  savedAt?: string;
 }

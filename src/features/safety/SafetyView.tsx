@@ -16,11 +16,22 @@ export const SafetyView: React.FC = () => {
   const { db, currentUser, refreshDb } = useApp();
   const [snaps, setSnaps] = useState<SnapshotMeta[]>([]);
   const [msg, setMsg] = useState('');
+  // The data file on this machine (written by scripts\server.ps1)
+  const [disk, setDisk] = useState<{ dataFile: string; savedAt: string; backups: string[]; rev: number; hasData: boolean } | null>(null);
 
   const load = () => backupService.list().then(setSnaps).catch(() => setSnaps([]));
+  const loadDisk = () =>
+    fetch('/api/health', { cache: 'no-store' })
+      .then(r => (r.ok ? r.json() : null))
+      .then(d => setDisk(d))
+      .catch(() => setDisk(null));
   useEffect(() => {
     load();
-    const t = setInterval(load, 5000);
+    loadDisk();
+    const t = setInterval(() => {
+      load();
+      loadDisk();
+    }, 5000);
     return () => clearInterval(t);
   }, []);
 
@@ -62,6 +73,21 @@ export const SafetyView: React.FC = () => {
         <p className={`font-bold ${dbStorage.saveFailed ? 'text-red-400' : 'text-emerald-400'}`}>
           حفظ البيانات على الجهاز: {dbStorage.saveFailed ? dbStorage.saveError : 'يعمل'}
         </p>
+        {disk ? (
+          <div className="mt-2 space-y-1">
+            <p>
+              ملف البيانات: <b dir="ltr">{disk.dataFile}</b>
+            </p>
+            <p>
+              آخر حفظ في الملف: <b>{disk.savedAt ? formatDateTime(disk.savedAt) : 'لم يتم بعد'}</b> (إصدار {disk.rev})
+            </p>
+            <p>
+              نسخة تلقائية كل يوم: <b>{disk.backups.length} نسخة</b> في فولدر <b dir="ltr">backups</b> جوه فولدر البيانات
+            </p>
+          </div>
+        ) : (
+          <p className="text-slate-500">ملف البيانات على الجهاز: مش متاح (التطبيق مفتوح من غير سيرفر البيانات).</p>
+        )}
         {msg && <p className="text-gold-300 font-bold mt-2">{msg}</p>}
       </div>
 

@@ -2,7 +2,14 @@
 <html lang="ar" dir="rtl" class="dark">
   <head>
     <meta charset="UTF-8" />
-    <link rel="icon" type="image/jpeg" href="/brand/logo.jpg" />
+    <link rel="icon" type="image/x-icon" href="/brand/logo.ico" />
+    <link rel="icon" type="image/png" sizes="192x192" href="/brand/icon-192.png" />
+    <link rel="apple-touch-icon" href="/brand/apple-touch-icon.png" />
+    <link rel="manifest" href="/manifest.webmanifest" />
+    <meta name="theme-color" content="#090A0D" />
+    <meta name="application-name" content="MR Barbers" />
+    <meta name="apple-mobile-web-app-title" content="MR Barbers" />
+    <meta name="mobile-web-app-capable" content="yes" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>MR Barbers | نظام إدارة صالون محمد رمضان</title>
     <!-- Google Fonts for Luxury Arabic Typography -->
@@ -16,5 +23,14 @@
   <body class="bg-dark-950 text-slate-100 font-sans antialiased selection:bg-gold-500 selection:text-dark-950 min-h-screen overflow-x-hidden">
     <div id="root"></div>
     <script type="module" src="/src/main.tsx"></script>
+    <script>
+      // Network-first service worker: makes the app installable as a standalone
+      // window and keeps the update story safe (a new build always wins).
+      if ('serviceWorker' in navigator) {
+        window.addEventListener('load', function () {
+          navigator.serviceWorker.register('/sw.js', { updateViaCache: 'none' }).catch(function () {});
+        });
+      }
+    </script>
   </body>
 </html>

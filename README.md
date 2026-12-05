@@ -224,14 +224,30 @@ After `npm run build`, commit the new `dist/` if you want the no-install path to
 
 ## Desktop icon on Windows
 
+The app is meant to be used as a desktop app: its own window, no tabs, no address bar, and the salon logo as the icon.
+
 1. Open the project folder, then the `scripts` folder.
 2. Double-click `انشاء_اختصار_سطح_المكتب.bat`.
-3. A shortcut named "صالون محمد رمضان" appears on the Desktop. It points to `تشغيل_الصالون.bat`.
-4. Double-click the shortcut to start the app.
+3. A shortcut named "صالون محمد رمضان" appears on the Desktop with the salon logo (`dist\brand\logo.ico`, generated from the app's own logo).
+4. Double-click it. Nothing installs and no black window appears: the shortcut runs `scripts\launch.ps1` hidden, the launcher waits until the app answers, then opens `http://localhost:5173` in Edge app mode (`msedge --app=...`). If Edge is missing it uses Chrome app mode, then the default browser.
 
-The shortcut uses the default `.bat` icon. If you move the project folder, run the script again.
+To remove it, double-click `scripts\مسح_اختصار_سطح_المكتب.bat`. That deletes the shortcut only; the data file is not touched.
 
-Note: these Windows steps were taken from the scripts in this repository. They were not run on a Windows machine when this README was written.
+If you move the project folder, run the shortcut script again so the shortcut points at the new location.
+
+### Install it from the browser (PWA)
+
+The app also ships a web manifest (`public/manifest.webmanifest`, icons in `public/brand/`), so it can be installed as a standalone app without the shortcut:
+
+1. Open the app, then the browser menu.
+2. In Edge choose **Apps** then **Install this site as an app**. In Chrome choose **Cast, save and share** then **Install page as app**.
+3. Name it "صالون محمد رمضان" and confirm. It then opens in its own window from the Start menu.
+
+To uninstall it, open `edge://apps` (or `chrome://apps`), right-click the app and choose **Uninstall**.
+
+The service worker (`public/sw.js`) is network-first for every request, so a new build after a pull always wins; an old bundle is never pinned.
+
+Note: these Windows and browser steps were taken from the scripts and the manifest in this repository. They were not run on a Windows machine when this README was written.
 
 ## Demo logins
 
@@ -246,7 +262,10 @@ The cashier account is not seeded. The admin creates it on the employees page wi
 
 ## Data and backup
 
-- Data lives in the browser's localStorage under the key `MR_BARBERS_SIMPLE_DB_V3`. It is per browser and per address: always open the app at the same address (`http://localhost:5173`) in the same browser.
+- Data lives in one file on the machine, written by `scripts\server.ps1`: `%LOCALAPPDATA%\MRBarbers\mr-barbers-db.json`. It is not tied to a browser or to an address, so clearing the browser or opening the app on another port does not lose anything.
+- Every save is written to a temporary file, flushed to disk and swapped in with an atomic replace, so a crash, a killed process or a power cut leaves either the previous file or the new one, never half a file. The previous version is kept as `mr-barbers-db.bak`.
+- A copy per day is kept in `%LOCALAPPDATA%\MRBarbers\backups\` (newest 30). The launcher writes its log to `%LOCALAPPDATA%\MRBarbers\launcher.log`.
+- The browser keeps a copy only as a crash journal: if the app dies before a write reaches the file, the next start pushes the newer copy to the file.
 - Backup and restore are in Settings. Rolling snapshots are kept automatically (IndexedDB).
 - Excel export is in the reports page and the dashboard.
 - Clearing the browser's site data deletes the shop data. Take backups.
