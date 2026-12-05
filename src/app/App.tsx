@@ -82,6 +82,11 @@ export const AppContent: React.FC = () => {
   const renderCurrentView = () => {
     // If employee is logged in, they strictly view EmployeeHome
     if (currentUser.role === 'EMPLOYEE') {
+      // employee mode only: a barber may sell and buy products (drawer, not his account)
+      if (db.settings.cashierMode !== true) {
+        if (currentView === 'sell') return <PosView key="goods" mode="goods" />;
+        if (currentView === 'purchases') return <PurchasesView />;
+      }
       return <EmployeeHome />;
     }
 
@@ -101,13 +106,15 @@ export const AppContent: React.FC = () => {
         return <EmployeesView />;
       case 'operations':
         return <OperationsView />;
+      case 'sell':
+        return <PosView key="goods" mode="goods" />;
+      case 'purchases':
+        return <PurchasesView />;
       case 'cashier':
       case 'pos':
-      case 'sell':
       case 'invoices':
       case 'advances':
       case 'expenses':
-      case 'purchases':
         return db.settings.cashierMode === true ? cashierPage(currentView) : <AdminDashboard />;
       case 'safety':
         return <SafetyView />;

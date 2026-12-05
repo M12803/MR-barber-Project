@@ -270,19 +270,19 @@ export const SettingsView: React.FC = () => {
 
           {/* Work mode: old direct mode or cashier mode (never both) */}
           <div className="bg-dark-900 border border-gold-500/30 rounded-3xl p-6 shadow-sm space-y-3">
-            <h3 className="font-bold text-base text-slate-100 pb-3 border-b border-dark-800">طريقة العمل: الوضع القديم أو وضع الكاشير</h3>
+            <h3 className="font-bold text-base text-slate-100 pb-3 border-b border-dark-800">طريقة العمل: وضع الموظفين أو وضع الكاشير</h3>
             <p className="text-xs text-slate-400">
-              الوضع الحالي: <b className="text-gold-300">{db.settings.cashierMode ? 'وضع الكاشير' : 'الوضع القديم'}</b>
+              الوضع الحالي: <b className="text-gold-300">{db.settings.cashierMode ? 'وضع الكاشير' : 'وضع الموظفين'}</b>
             </p>
             <p className="text-xs text-slate-400">
-              الوضع القديم: الحلاق يسجل عمله وسلفه بنفسه، ولا يوجد كاشير. وضع الكاشير: الكاشير يسجل الخدمات والبيع والسلف والسداد لكل حلاق، وتسجيل الحلاقين لنفسهم مغلق. الدرج والتقارير واحدة في الوضعين ولا تُحذف أي بيانات عند التبديل.
+              وضع الموظفين: الحلاق يسجل عمله وسلفه وبيع المنتجات وشراء المنتجات بنفسه، ولا يوجد كاشير. بيع المنتجات يدخل الدرج ولا يُسجَّل في حساب الحلاق. وضع الكاشير: الكاشير يسجل الخدمات والبيع والسلف والسداد لكل حلاق، وتسجيل الحلاقين لنفسهم مغلق. الدرج والتقارير واحدة في الوضعين ولا تُحذف أي بيانات عند التبديل.
             </p>
             <Button
               variant="gold"
               size="sm"
               onClick={() => {
                 const on = !db.settings.cashierMode;
-                if (!window.confirm(on ? 'تفعيل وضع الكاشير؟ سيُغلق تسجيل الحلاقين لأنفسهم ويفتح حساب الكاشير. لا تُحذف أي بيانات.' : 'الرجوع للوضع القديم؟ سيُغلق حساب الكاشير ويسجل الحلاقون لأنفسهم. لا تُحذف أي بيانات.')) return;
+                if (!window.confirm(on ? 'تفعيل وضع الكاشير؟ سيُغلق تسجيل الحلاقين لأنفسهم ويفتح حساب الكاشير. لا تُحذف أي بيانات.' : 'التحويل إلى وضع الموظفين؟ سيُغلق حساب الكاشير ويسجل الحلاقون لأنفسهم. لا تُحذف أي بيانات.')) return;
                 try {
                   adminService.setCashierMode(currentUser, on);
                 } catch (err) {
@@ -291,7 +291,7 @@ export const SettingsView: React.FC = () => {
                 refreshDb();
               }}
             >
-              {db.settings.cashierMode ? 'الرجوع للوضع القديم' : 'تفعيل وضع الكاشير'}
+              {db.settings.cashierMode ? 'التحويل إلى وضع الموظفين' : 'التحويل إلى وضع الكاشير'}
             </Button>
           </div>
 

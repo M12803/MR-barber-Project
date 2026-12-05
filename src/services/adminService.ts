@@ -26,7 +26,7 @@ export const adminService = {
     if ((dbStorage.getDb().settings.cashierMode === true) === on) return;
     dbStorage.updateDb(d => {
       d.settings.cashierMode = on;
-      writeAudit(d, who(actor), 'SETTINGS', on ? 'تفعيل وضع الكاشير (الكاشير يسجل، تسجيل الحلاقين مغلق)' : 'الرجوع للوضع القديم (الحلاقون يسجلون بأنفسهم، الكاشير مغلق)');
+      writeAudit(d, who(actor), 'SETTINGS', on ? 'تفعيل وضع الكاشير (الكاشير يسجل، تسجيل الحلاقين مغلق)' : 'التحويل إلى وضع الموظفين (الحلاقون يسجلون بأنفسهم، الكاشير مغلق)');
     });
   },
 

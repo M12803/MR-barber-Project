@@ -19,3 +19,20 @@ export function requireEmployeeEntryOpen(a: A): void {
 export function requireCashierMode(): void {
   if (!isCashierMode()) throw new Error('وضع الكاشير مغلق. فعّله من الإعدادات أولاً.');
 }
+
+/**
+ * Product sales and purchases (goods only, never services): the admin always; a barber only in employee mode
+ * (the sale goes into the drawer and is never credited to him); the cashier only in cashier mode.
+ */
+export function requireStockDesk(a: A): void {
+  if (a?.role === 'ADMIN') return;
+  if (a?.role === 'EMPLOYEE') {
+    if (isCashierMode()) throw new Error('وضع الكاشير مفعّل: يسجل الكاشير البيع والشراء. لا يمكنك التسجيل بنفسك.');
+    return;
+  }
+  if (a?.role === 'CASHIER') {
+    requireCashierRoleOpen(a);
+    return;
+  }
+  throw new Error('غير مسموح لك بهذه العملية');
+}

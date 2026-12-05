@@ -27,7 +27,8 @@ export const PosView: React.FC<{ mode?: 'service' | 'goods' }> = ({ mode = 'serv
   const { db, currentUser, refreshDb, setCurrentView } = useApp();
   const isAdmin = currentUser?.role === 'ADMIN';
   // haircut invoice: the barber who served. Product sale: the seller (the cashier's own record is allowed, a barber too).
-  const employees = db.employees.filter(e => e.isActive && (goods || e.jobRole !== 'CASHIER'));
+  const isBarber = currentUser?.role === 'EMPLOYEE'; // employee mode: a barber sells in his own name only
+  const employees = db.employees.filter(e => e.isActive && (goods || e.jobRole !== 'CASHIER') && (!isBarber || e.id === currentUser?.employeeId));
   const ownEmployee = goods && currentUser?.employeeId && employees.some(e => e.id === currentUser.employeeId) ? currentUser.employeeId : '';
   const services = db.services.filter(s => s.isActive !== false);
   const products = db.products.filter(p => p.isActive);
@@ -52,7 +53,7 @@ export const PosView: React.FC<{ mode?: 'service' | 'goods' }> = ({ mode = 'serv
     return `INV-${String(n).padStart(4, '0')}`;
   }, [db]);
 
-  if (!currentUser || (currentUser.role !== 'ADMIN' && currentUser.role !== 'CASHIER')) return null;
+  if (!currentUser || (currentUser.role !== 'ADMIN' && currentUser.role !== 'CASHIER' && !(isBarber && goods))) return null;
 
   const priceFor = (kind: Line['kind'], itemId: string, empId: string): number => {
     if (kind === 'service') {
@@ -153,7 +154,7 @@ export const PosView: React.FC<{ mode?: 'service' | 'goods' }> = ({ mode = 'serv
         </div>
         <div className="flex gap-3">
           <Button className="h-12 px-8" onClick={reset}><FilePlus2 className="w-5 h-5" />فاتورة جديدة</Button>
-          <Button variant="secondary" className="h-12 px-6" onClick={() => setCurrentView('invoices')}><Receipt className="w-5 h-5" />سجل الفواتير</Button>
+          <Button variant="secondary" className="h-12 px-6" onClick={() => setCurrentView(isBarber ? 'employee-home' : 'invoices')}><Receipt className="w-5 h-5" />{isBarber ? 'حسابي' : 'سجل الفواتير'}</Button>
         </div>
       </Page>
     );

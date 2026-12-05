@@ -3,8 +3,8 @@ import { dbStorage } from '../lib/db/storage';
 import { DatabaseSchema, Product, StockMovement, StockMovementType, UserRole } from '../types';
 import { generateId, isToday } from '../lib/utils';
 import { writeAudit } from './trashService';
-import { requireAdmin, requireCashierDesk } from '../lib/permissions';
-import { requireCashierRoleOpen } from './modeGuard';
+import { requireAdmin } from '../lib/permissions';
+import { requireStockDesk } from './modeGuard';
 
 interface Actor {
   userId: string;
@@ -43,8 +43,7 @@ export function buildSaleMovement(
     throw new Error('الكمية يجب أن تكون عدداً صحيحاً أكبر من صفر');
   }
   if (!Number.isFinite(unitPrice) || unitPrice <= 0) throw new Error('سعر البضاعة يجب أن يكون أكبر من صفر');
-  requireCashierDesk(actor);
-  requireCashierRoleOpen(actor);
+  requireStockDesk(actor);
   const product = db.products.find(p => p.id === productId);
   if (!product) throw new Error('المنتج غير موجود');
   if (actor.role !== 'ADMIN' && unitPrice !== product.salePrice) throw new Error('السعر يحدده الأدمن فقط');
@@ -85,8 +84,7 @@ export function buildPurchaseMovement(
     throw new Error('الكمية يجب أن تكون عدداً صحيحاً أكبر من صفر');
   }
   if (!Number.isFinite(unitCost) || unitCost <= 0) throw new Error('سعر الشراء يجب أن يكون أكبر من صفر');
-  requireCashierDesk(actor);
-  requireCashierRoleOpen(actor);
+  requireStockDesk(actor);
   return {
     id: generateId('stk'),
     movementNumber: `STK-${String(maxSeq(((db ?? dbStorage.getDb()).stockMovements || []).map(m => m.movementNumber)) + index + 1).padStart(4, '0')}`,
@@ -185,10 +183,7 @@ export const productService = {
     adjustmentSign: 1 | -1 = 1
   ): StockMovement {
     if (type === 'ADJUSTMENT') requireAdmin(actor);
-    else {
-      requireCashierDesk(actor);
-      requireCashierRoleOpen(actor);
-    }
+    else requireStockDesk(actor);
     if (!Number.isFinite(quantity) || quantity <= 0 || !Number.isInteger(quantity)) {
       throw new Error('الكمية يجب أن تكون عدداً صحيحاً أكبر من صفر');
     }

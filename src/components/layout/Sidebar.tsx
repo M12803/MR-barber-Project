@@ -52,7 +52,11 @@ export const Sidebar: React.FC = () => {
         { id: 'employees', label: 'الموظفون', icon: Users },
         { id: 'operations', label: 'العمليات والسلف والمصاريف', icon: Receipt, badge: pendingAdvances > 0 ? pendingAdvances : undefined },
         { id: 'pricing', label: 'الخدمات والأسعار', icon: Tag },
-        ...(cashierOn ? [] : [{ id: 'inventory', label: 'المخزن والمنتجات', icon: Package }]),
+        ...(cashierOn ? [] : [
+          { id: 'sell', label: 'بيع منتجات', icon: Tag },
+          { id: 'purchases', label: 'شراء منتجات', icon: ShoppingCart },
+          { id: 'inventory', label: 'المخزن والمنتجات', icon: Package },
+        ]),
         { id: 'reports', label: 'التقارير والإحصائيات', icon: FileSpreadsheet },
         { id: 'safety', label: 'الأمان والنسخ الاحتياطي', icon: ShieldCheck },
         { id: 'settings', label: 'الإعدادات والخدمات', icon: Settings },
@@ -64,7 +68,13 @@ export const Sidebar: React.FC = () => {
     ? adminSections
     : isCashier
       ? [{ title: 'الكاشير', items: cashierItems }]
-      : [{ items: [{ id: 'employee-home', label: 'حسابي وتسجيلاتي', icon: Scissors }] }];
+      : [{ items: [
+        { id: 'employee-home', label: 'حسابي وتسجيلاتي', icon: Scissors },
+        ...(cashierOn ? [] : [
+          { id: 'sell', label: 'بيع منتجات', icon: Tag },
+          { id: 'purchases', label: 'شراء منتجات', icon: ShoppingCart },
+        ]),
+      ] }];
 
   return (
     <aside className="w-64 bg-dark-900 border-l border-gold-500/15 flex flex-col h-[calc(100vh-4.5rem)] sticky top-18 select-none">

@@ -4,7 +4,7 @@ import { dbStorage } from '../lib/db/storage';
 import { DatabaseSchema, Invoice, InvoiceLineRecord, Product, StockMovement, User } from '../types';
 import { buildServiceSale } from './operationService';
 import { requireCashierDesk, requireAdmin } from '../lib/permissions';
-import { requireCashierMode } from './modeGuard';
+import { requireCashierMode, requireStockDesk } from './modeGuard';
 import { buildSaleMovement, buildPurchaseMovement, buildNewProduct } from './productService';
 
 export interface InvoiceLine {
@@ -24,15 +24,21 @@ export interface InvoiceLine {
  * single write. Admin or cashier. A cashier can never set a price: service and goods sold are at list price.
  */
 export function checkoutInvoice(
-  actor: Pick<User, 'id' | 'role' | 'displayName'> | null | undefined,
+  actor: Pick<User, 'id' | 'role' | 'displayName' | 'employeeId'> | null | undefined,
   employeeId: string,
   lines: InvoiceLine[],
   customerName?: string,
   notes?: string,
   opts?: { discount?: number }
 ): { total: number; lineCount: number; net: number; invoiceId: string; invoiceNumber: string } {
-  requireCashierDesk(actor);
-  requireCashierMode();
+  if (lines.length && lines.every(l => l.kind === 'product')) {
+    // product sale only: admin, cashier (cashier mode) or the barber himself (employee mode). Money goes to the drawer, not to his account.
+    requireStockDesk(actor);
+    if (actor?.role === 'EMPLOYEE' && actor.employeeId !== employeeId) throw new Error('يمكنك تسجيل البيع باسمك فقط');
+  } else {
+    requireCashierDesk(actor);
+    requireCashierMode();
+  }
   if (!lines.length) throw new Error('أضف بنداً واحداً على الأقل');
   const db = dbStorage.getDb();
   const employee = db.employees.find(e => e.id === employeeId);
@@ -159,8 +165,7 @@ export function recordPurchase(
   supplierName?: string,
   notes?: string
 ): { total: number; lineCount: number } {
-  requireCashierDesk(actor);
-  requireCashierMode();
+  requireStockDesk(actor);
   if (!lines.length) throw new Error('أضف صنفاً واحداً على الأقل');
   const db = dbStorage.getDb();
   const supplier = supplierName?.trim();
