@@ -62,8 +62,24 @@ export const AppContent: React.FC = () => {
   if (dataState === 'blocked') {
     return <RecoveryView message={recoveryMsg} onResolved={() => { setRecoveryMsg(''); setDataState('ok'); }} />;
   }
+  // Shown before anything else: an empty system must never look normal.
+  const dataNotice = dbStorage.startedWithSeed ? (
+    <div className="bg-red-600/30 border-b-2 border-red-500 text-red-100 text-xs font-black px-5 py-3 leading-6">
+      تنبيه مهم: البرنامج فتح ببيانات جديدة، ومفيش بيانات قديمة اتلقت على الجهاز ده. لو الصالون كان شغال قبل كده، متسجلش أي فاتورة أو حركة دلوقتي. ادخل بحساب الأدمن، وبعدين من «الإعدادات والخدمات» اضغط «استعادة البيانات من ملف» واختار ملف النسخة الاحتياطية اللي حمّلته من النسخة القديمة.
+    </div>
+  ) : dbStorage.migratedFromBrowser ? (
+    <div className="bg-emerald-600/20 border-b border-emerald-500/50 text-emerald-200 text-xs font-bold px-5 py-2">
+      تم نقل بيانات الصالون من النسخة القديمة في المتصفح ده إلى ملف البيانات على الجهاز.
+    </div>
+  ) : null;
+
   if (!currentUser || currentView === 'login' || !isValidRole(currentUser.role)) {
-    return <LoginView />;
+    return (
+      <>
+        {dataNotice}
+        <LoginView />
+      </>
+    );
   }
 
   // The cashier pages. The cashier can open only these; the admin opens them while cashier mode is on.
@@ -148,6 +164,7 @@ export const AppContent: React.FC = () => {
                 <button className="underline" onClick={() => setCurrentView('settings')}>فتح الإعدادات</button>
               </div>
             )}
+          {dataNotice}
           {health.saveFailed && (
             <div className="bg-red-600/25 border-b border-red-500 text-red-200 text-xs font-black px-5 py-2">تحذير: البيانات لا تُحفظ على الجهاز الآن. {health.saveError}</div>
           )}

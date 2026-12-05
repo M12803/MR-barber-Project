@@ -15,7 +15,8 @@ export class StorageEngine {
   private listeners: Array<(db: DatabaseSchema) => void> = [];
 
   private constructor() {
-    this.init();
+    // Nothing is loaded here: hydrate() reads the data file first and decides which copy wins.
+    // If hydrate() never runs (no browser), getDb() falls back to init().
   }
 
   public static getInstance(): StorageEngine {
@@ -36,11 +37,18 @@ export class StorageEngine {
 
     const local = this.parseUsable(this.readLocalRaw());
     const server = this.parseUsable(serverJson);
+    const serverIsSeed = server ? this.looksLikeSeed(server) : false;
+    const localIsReal = local ? !this.looksLikeSeed(local) : false;
+    // A freshly seeded file must never win over the shop's real data that is still in this browser
+    // from the previous version (the migration case: same browser, the file was just created).
+    const serverWins =
+      !!server && (server.rev || 0) >= (local ? local.rev || 0 : 0) && !(serverIsSeed && localIsReal);
 
-    if (server && (server.rev || 0) >= (local ? local.rev || 0 : 0)) {
-      this.memoryDb = server;
+    if (serverWins) {
+      this.memoryDb = server as DatabaseSchema;
       this.wasCorrupt = false;
       this.startedFresh = false;
+      this.startedWithSeed = serverIsSeed;
       try {
         localStorage.setItem(DB_STORAGE_KEY, serverJson as string);
       } catch {
@@ -51,14 +59,19 @@ export class StorageEngine {
       this.memoryDb = local;
       this.wasCorrupt = false;
       this.startedFresh = false;
+      this.migratedFromBrowser = !this.looksLikeSeed(local);
+      // We are overriding whatever the file holds: make sure the file accepts this write.
+      if (server && (local.rev || 0) <= (server.rev || 0)) local.rev = server.rev || 0;
       this.persist();
     } else if (serverStore.state === 'local') {
       // No data API at all (npm run dev, file://): keep the browser-only behaviour.
       this.init();
       return;
     } else {
-      // Very first run: start from the default data and write the file straight away.
+      // Very first run on this machine: default data, and say so loudly so nobody starts trading on it.
       this.memoryDb = JSON.parse(JSON.stringify(INITIAL_DATABASE));
+      this.markSeeded();
+      this.startedWithSeed = true;
       this.persist();
     }
     this.setupTabSync();
@@ -100,6 +113,31 @@ export class StorageEngine {
       return null;
     }
   }
+
+  /** True when this document is the default first-run data, with no shop activity in it yet. */
+  private looksLikeSeed(db: DatabaseSchema): boolean {
+    // Only a document this version created itself as a first-run install is a seed, and only while
+    // it holds nothing more than the default data. Anything written by the previous version has no
+    // seededAt, so the shop's real data always beats a freshly created file.
+    if (!(db as any).seededAt) return false;
+    const seed = INITIAL_DATABASE as any;
+    const notMore = (a: any, b: any) => (Array.isArray(a) ? a.length : 0) <= (Array.isArray(b) ? b.length : 0);
+    const lists = ['invoices', 'products', 'advances', 'expenses', 'stockMovements', 'operations', 'employees', 'users', 'trash'];
+    for (const key of lists) {
+      if (!notMore((db as any)[key], seed[key])) return false;
+    }
+    return true;
+  }
+
+  /** Mark a document as the first-run default data. */
+  private markSeeded(): void {
+    if (this.memoryDb) (this.memoryDb as any).seededAt = new Date().toISOString();
+  }
+
+  /** True when the app started on default data and found no shop data anywhere (says so on screen). */
+  public startedWithSeed = false;
+  /** True when this start moved the shop's data from the browser copy into the file on the machine. */
+  public migratedFromBrowser = false;
 
   /** Bump the revision, then serialize: the file and the browser copy carry the same number. */
   private nextRev(): string {
@@ -147,6 +185,7 @@ export class StorageEngine {
 
     // Default init — fresh data with correct credentials and shiftLogs
     this.memoryDb = JSON.parse(JSON.stringify(INITIAL_DATABASE));
+    this.markSeeded();
     if (!this.wasCorrupt) this.persist();
     this.setupTabSync();
   }
@@ -374,6 +413,9 @@ export class StorageEngine {
     const prevRev = this.getDb().rev || 0;
     this.memoryDb = checked.db;
     this.keepRev(prevRev);
+    // Data has been restored: the "started empty" warning must not stay on screen.
+    this.startedWithSeed = false;
+    this.migratedFromBrowser = false;
     this.wasCorrupt = false;
     if (actor !== 'SYSTEM') {
       this.memoryDb.auditLog = [{ id: generateId('aud'), at: new Date().toISOString(), byUserId: actor?.id || '', byName: actor?.displayName || 'الأدمن', action: 'RESTORE_BACKUP' as const, label: 'استعادة نسخة احتياطية' }, ...(this.memoryDb.auditLog || []), ...keepAudit.filter(k => !(this.memoryDb!.auditLog || []).some(x => x.id === k.id))];

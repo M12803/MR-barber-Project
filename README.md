@@ -265,6 +265,7 @@ The cashier account is not seeded. The admin creates it on the employees page wi
 - Data lives in one file on the machine, written by `scripts\server.ps1`: `%LOCALAPPDATA%\MRBarbers\mr-barbers-db.json`. It is not tied to a browser or to an address, so clearing the browser or opening the app on another port does not lose anything.
 - Every save is written to a temporary file, flushed to disk and swapped in with an atomic replace, so a crash, a killed process or a power cut leaves either the previous file or the new one, never half a file. The previous version is kept as `mr-barbers-db.bak`.
 - A copy per day is kept in `%LOCALAPPDATA%\MRBarbers\backups\` (newest 30). The launcher writes its log to `%LOCALAPPDATA%\MRBarbers\launcher.log`.
+- Moving an existing installation: follow the cutover checklist in the guide (section 24, Arabic): export a backup from the old version first, open the new shortcut, import the file if the screen looks empty, then restart Windows and check again.
 - The browser keeps a copy only as a crash journal: if the app dies before a write reaches the file, the next start pushes the newer copy to the file.
 - Backup and restore are in Settings. Rolling snapshots are kept automatically (IndexedDB).
 - Excel export is in the reports page and the dashboard.
