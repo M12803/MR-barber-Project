@@ -6,7 +6,7 @@ import { Product, StockMovementType } from '../../types';
 import { Button } from '../../components/ui/Button';
 import { Badge } from '../../components/ui/Badge';
 import { Modal } from '../../components/ui/Modal';
-import { Package, Plus, ShoppingCart, Truck, Ban } from 'lucide-react';
+import { Package, Plus, ShoppingCart, Truck, Ban, Pencil, Trash2 } from 'lucide-react';
 
 type Tab = 'stock' | 'movements';
 type Action = { type: StockMovementType; product: Product } | null;
@@ -19,7 +19,7 @@ const typeLabel: Record<StockMovementType, string> = {
 };
 
 export const InventoryView: React.FC = () => {
-  const { db, currentUser } = useApp();
+  const { db, currentUser, refreshDb } = useApp();
   const [tab, setTab] = useState<Tab>('stock');
   const [error, setError] = useState('');
   const [search, setSearch] = useState('');
@@ -30,6 +30,12 @@ export const InventoryView: React.FC = () => {
   const [salePrice, setSalePrice] = useState('');
   const [costPrice, setCostPrice] = useState('');
   const [threshold, setThreshold] = useState('3');
+
+  const [editTarget, setEditTarget] = useState<Product | null>(null);
+  const [editName, setEditName] = useState('');
+  const [editSale, setEditSale] = useState('');
+  const [editThreshold, setEditThreshold] = useState('3');
+  const [editActive, setEditActive] = useState(true);
 
   const [action, setAction] = useState<Action>(null);
   const [qty, setQty] = useState('1');
@@ -65,8 +71,47 @@ export const InventoryView: React.FC = () => {
       productService.addProduct(currentUser, name, Number(salePrice), Number(costPrice || 0), Number(threshold || 0));
       setIsAddOpen(false);
       setName(''); setSalePrice(''); setCostPrice(''); setThreshold('3'); setError('');
+      refreshDb();
     } catch (err) {
       setError((err as Error).message);
+    }
+  };
+
+  const openEdit = (p: Product) => {
+    setEditTarget(p);
+    setEditName(p.name);
+    setEditSale(String(p.salePrice));
+    setEditThreshold(String(p.lowStockThreshold));
+    setEditActive(p.isActive);
+    setError('');
+  };
+
+  const submitEdit = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!editTarget) return;
+    try {
+      productService.updateProduct(currentUser, editTarget.id, {
+        name: editName,
+        salePrice: Number(editSale),
+        lowStockThreshold: Number(editThreshold || 0),
+        isActive: editActive,
+      });
+      setEditTarget(null);
+      setError('');
+      refreshDb();
+    } catch (err) {
+      setError((err as Error).message);
+    }
+  };
+
+  const deleteProduct = (p: Product) => {
+    const stockWarn = p.stock > 0 ? `\nتنبيه: يوجد ${p.stock} قطعة في المخزون حالياً.` : '';
+    if (!window.confirm(`مسح المنتج (${p.name}) من المخزون؟${stockWarn}\nسينتقل المنتج إلى سلة المحذوفات ويمكن استرجاعه من شاشة الأمان.`)) return;
+    try {
+      productService.deleteProduct(currentUser, p.id);
+      refreshDb();
+    } catch (err) {
+      window.alert((err as Error).message);
     }
   };
 
@@ -178,8 +223,11 @@ export const InventoryView: React.FC = () => {
                 <tr><td colSpan={5} className="p-10 text-center text-slate-500">لا توجد منتجات بعد. أضف منتج ثم سجل أول شراء له.</td></tr>
               ) : (
                 shown.map(p => (
-                  <tr key={p.id} className="hover:bg-dark-850/50">
-                    <td className="p-4 font-bold text-slate-100">{p.name}</td>
+                  <tr key={p.id} className={`hover:bg-dark-850/50 ${!p.isActive ? 'opacity-50' : ''}`}>
+                    <td className="p-4 font-bold text-slate-100">
+                      {p.name}{' '}
+                      {!p.isActive && <Badge variant="neutral">متوقف</Badge>}
+                    </td>
                     <td className="p-4 font-mono">
                       {p.stock}{' '}
                       {p.stock <= p.lowStockThreshold && <Badge variant="neutral">{p.stock === 0 ? 'نفد' : 'قارب على النفاد'}</Badge>}
@@ -187,18 +235,28 @@ export const InventoryView: React.FC = () => {
                     <td className="p-4 font-mono text-emerald-400">{formatCurrency(p.salePrice)}</td>
                     <td className="p-4 font-mono text-slate-300">{formatCurrency(p.costPrice)}</td>
                     <td className="p-4">
-                      <div className="flex gap-2 justify-center">
+                      <div className="flex gap-2 justify-center flex-wrap">
                         {!cashierOn && (
                           <>
-                            <Button size="sm" disabled={p.stock === 0} onClick={() => openAction('SALE', p)}>
+                            <Button size="sm" disabled={!p.isActive || p.stock === 0} onClick={() => openAction('SALE', p)}>
                               <ShoppingCart className="w-4 h-4 ml-1" />بيع
                             </Button>
-                            <Button size="sm" variant="secondary" onClick={() => openAction('PURCHASE', p)}>
+                            <Button size="sm" variant="secondary" disabled={!p.isActive} onClick={() => openAction('PURCHASE', p)}>
                               <Truck className="w-4 h-4 ml-1" />شراء
                             </Button>
                           </>
                         )}
-                        {admin && <Button size="sm" variant="ghost" onClick={() => openAction('ADJUSTMENT', p)}>تسوية</Button>}
+                        {admin && (
+                          <>
+                            <Button size="sm" variant="ghost" onClick={() => openAction('ADJUSTMENT', p)}>تسوية</Button>
+                            <Button size="sm" variant="ghost" title="تعديل المنتج" onClick={() => openEdit(p)}>
+                              <Pencil className="w-3.5 h-3.5 ml-1" />تعديل
+                            </Button>
+                            <Button size="sm" variant="ghost" className="text-red-400 hover:bg-red-500/10" title="مسح المنتج" onClick={() => deleteProduct(p)}>
+                              <Trash2 className="w-3.5 h-3.5 ml-1" />مسح
+                            </Button>
+                          </>
+                        )}
                       </div>
                     </td>
                   </tr>
@@ -271,6 +329,27 @@ export const InventoryView: React.FC = () => {
               <input type="number" min="0" value={threshold} onChange={e => setThreshold(e.target.value)} className={inputCls} /></div>
             {error && <p className="text-red-400">{error}</p>}
             <Button type="submit" className="w-full">حفظ المنتج</Button>
+          </form>
+        </Modal>
+      )}
+
+      {editTarget && (
+        <Modal isOpen onClose={() => setEditTarget(null)} title={`تعديل: ${editTarget.name}`}>
+          <form onSubmit={submitEdit} className="space-y-4 text-xs">
+            <div><label className="block text-slate-300 font-bold mb-1">اسم المنتج</label>
+              <input required value={editName} onChange={e => setEditName(e.target.value)} className={inputCls} /></div>
+            <div className="grid grid-cols-2 gap-3">
+              <div><label className="block text-slate-300 font-bold mb-1">سعر البيع</label>
+                <input required type="number" min="0" step="any" value={editSale} onChange={e => setEditSale(e.target.value)} className={inputCls} /></div>
+              <div><label className="block text-slate-300 font-bold mb-1">تنبيه عند وصول الكمية إلى</label>
+                <input type="number" min="0" value={editThreshold} onChange={e => setEditThreshold(e.target.value)} className={inputCls} /></div>
+            </div>
+            <label className="flex items-center gap-2 text-slate-300 font-bold cursor-pointer">
+              <input type="checkbox" checked={editActive} onChange={e => setEditActive(e.target.checked)} className="rounded" />
+              <span>المنتج مفعل ومتاح للبيع والشراء</span>
+            </label>
+            {error && <p className="text-red-400">{error}</p>}
+            <Button type="submit" className="w-full">حفظ التعديلات</Button>
           </form>
         </Modal>
       )}

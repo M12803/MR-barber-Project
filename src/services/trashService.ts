@@ -22,12 +22,14 @@ const lists: Record<TrashKind, keyof DatabaseSchema> = {
   advance: 'advances',
   expense: 'expenses',
   service: 'services',
+  product: 'products',
 };
 
 function labelOf(kind: TrashKind, r: any): string {
   if (kind === 'operation') return `${r.operationNumber} - ${r.serviceName} - ${r.employeeName} - ${r.amount}`;
   if (kind === 'advance') return `${r.advanceNumber} - ${r.employeeName} - ${r.amount}`;
   if (kind === 'expense') return `${r.expenseNumber} - ${r.itemName} - ${r.amount}`;
+  if (kind === 'product') return `${r.name} (الكمية ${r.stock} · البيع ${r.salePrice})`;
   return `${r.name} - ${r.defaultPrice}`;
 }
 
@@ -65,6 +67,9 @@ export const trashService = {
     if (!item) throw new Error('العنصر غير موجود في السلة');
     const live = db[lists[item.kind]] as any[];
     if (live.some(r => r.id === item.record.id)) throw new Error('هذا السجل موجود بالفعل');
+    if (item.kind === 'product' && live.some(p => p.isActive && p.name.trim() === String(item.record.name).trim())) {
+      throw new Error('يوجد منتج بنفس الاسم بالفعل');
+    }
     dbStorage.updateDb(d => {
       const l = d[lists[item.kind]] as any[];
       l.push(item.record);
