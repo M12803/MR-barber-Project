@@ -17,6 +17,7 @@ import { InvoicesView } from '../features/cashier/InvoicesView';
 import { AdvancesView } from '../features/cashier/AdvancesView';
 import { ExpensesView } from '../features/cashier/ExpensesView';
 import { PurchasesView } from '../features/cashier/PurchasesView';
+import { SettlementView } from '../features/cashier/SettlementView';
 import { CASHIER_VIEWS } from '../lib/permissions';
 import { INITIAL_DATABASE } from '../lib/db/mockData';
 import { SafetyView } from '../features/safety/SafetyView';
@@ -92,6 +93,7 @@ export const AppContent: React.FC = () => {
       case 'expenses': return <ExpensesView />;
       case 'inventory': return <InventoryView />;
       case 'purchases': return <PurchasesView />;
+      case 'settlement': return <SettlementView />;
       default: return <CashierHome />;
     }
   };
@@ -141,6 +143,8 @@ export const AppContent: React.FC = () => {
         return <PricingView />;
       case 'inventory':
         return <InventoryView />;
+      case 'settlement':
+        return db.settings.cashierMode === true ? <SettlementView /> : <AdminDashboard />;
       case 'reports':
         return <ReportsView />;
       case 'settings':

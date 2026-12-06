@@ -4,6 +4,7 @@ import { maxSeq } from '../lib/seq';
 import { generateId } from '../lib/utils';
 import { requireCashierRoleOpen, requireEmployeeEntryOpen } from './modeGuard';
 import { requireAdmin, requireCashierDesk, requireKnownActor, RoleActor } from '../lib/permissions';
+import { settledAdvanceIds } from './settlementService';
 
 type Actor = (RoleActor & { employeeId?: string }) | null | undefined;
 
@@ -72,8 +73,13 @@ export const advanceService = {
   recordRepayment(actor: Actor, id: string, repayAmount: number, note?: string): void {
     requireCashierDesk(actor);
     requireCashierRoleOpen(actor);
-    const cur = dbStorage.getDb().advances.find(a => a.id === id);
+    const db = dbStorage.getDb();
+    const cur = db.advances.find(a => a.id === id);
     if (!cur) throw new Error('السلفة غير موجودة');
+    // اتدفعت من نصيبه في شهر مقفول: ما تتسددش تاني ولا تتحسب مرتين
+    if (settledAdvanceIds(db, cur.employeeId).has(id)) {
+      throw new Error('السلفة دي اتخصمت في تصفية مقفولة. ما ينفعش تتسدد تاني. لو فيه غلط، الأدمن يلغي التصفية الأول.');
+    }
     if (cur.status !== 'APPROVED' && cur.status !== 'PARTIALLY_REPAID') throw new Error('السلفة غير معتمدة أو تم سدادها بالفعل');
     if (!Number.isFinite(repayAmount) || repayAmount <= 0) throw new Error('مبلغ السداد غير صحيح');
     if (repayAmount > cur.remainingAmount) throw new Error(`مبلغ السداد أكبر من المتبقي (${cur.remainingAmount})`);

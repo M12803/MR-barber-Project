@@ -19,7 +19,7 @@ export function requireCashierDesk(a: RoleActor | null | undefined): void {
 }
 
 /** Views each role may open (the admin may open all of them). */
-export const CASHIER_VIEWS = ['cashier', 'pos', 'sell', 'invoices', 'advances', 'expenses', 'inventory', 'purchases'];
+export const CASHIER_VIEWS = ['cashier', 'pos', 'sell', 'invoices', 'advances', 'expenses', 'inventory', 'purchases', 'settlement'];
 
 export const VALID_ROLES: UserRole[] = ['ADMIN', 'EMPLOYEE', 'CASHIER'];
 export const isValidRole = (r: unknown): r is UserRole => typeof r === 'string' && (VALID_ROLES as string[]).includes(r);

@@ -20,6 +20,7 @@ export const CashierHome: React.FC = () => {
     { id: 'pos', label: 'فاتورة جديدة', sub: 'تسجيل عملية بيع', icon: FilePlus2, primary: true },
     { id: 'sell', label: 'بيع منتجات', sub: 'فاتورة منتجات مستقلة', icon: Tag },
     { id: 'advances', label: 'سلفة جديدة', sub: 'صرف أو سداد سلفة', icon: HandCoins },
+    { id: 'settlement', label: 'تصفية الموظفين', sub: 'قبض آخر الشهر', icon: Wallet },
     { id: 'expenses', label: 'مصروف جديد', sub: 'مصروف من الدرج', icon: Wallet },
     { id: 'purchases', label: 'تسجيل مشتريات', sub: 'بضاعة من مورد', icon: ShoppingCart },
     { id: 'inventory', label: 'المخزون', sub: 'مراجعة الأصناف', icon: Package },

@@ -201,6 +201,9 @@ export class StorageEngine {
     if (!Array.isArray(parsed.auditLog)) parsed.auditLog = [];
     if (!Array.isArray(parsed.invoices)) parsed.invoices = [];
     stripLegacyDiscount(parsed.invoices);
+    // Employee settlements (closed months) arrived later: older data simply has none.
+    // Safe to run on every load: an existing list is never touched, only created once.
+    if (!Array.isArray(parsed.settlements)) parsed.settlements = [];
     if (!Array.isArray(parsed.advances)) parsed.advances = [];
     if (!Array.isArray(parsed.services)) parsed.services = JSON.parse(JSON.stringify(INITIAL_DATABASE.services));
     return true;
@@ -357,7 +360,7 @@ export class StorageEngine {
       if (!Array.isArray(parsed[key])) return bad(`القائمة (${key}) مفقودة`);
     }
     // Optional lists (added in later versions): default to empty when missing, reject if wrong type
-    const optional = ['services', 'advances', 'shiftLogs', 'expenses', 'products', 'stockMovements'] as const;
+    const optional = ['services', 'advances', 'shiftLogs', 'expenses', 'products', 'stockMovements', 'settlements'] as const;
     for (const key of optional) {
       if (parsed[key] !== undefined && !Array.isArray(parsed[key])) return bad(`القائمة (${key}) تالفة`);
     }
@@ -392,6 +395,7 @@ export class StorageEngine {
     db.trash = Array.isArray(parsed.trash) ? parsed.trash : [];
     db.auditLog = Array.isArray(parsed.auditLog) ? parsed.auditLog : [];
     db.invoices = Array.isArray(parsed.invoices) ? parsed.invoices : [];
+    db.settlements = Array.isArray(parsed.settlements) ? parsed.settlements : [];
     stripLegacyDiscount(db.invoices || []);
     delete (db as any).exportedAt;
     return { db };
@@ -483,6 +487,7 @@ export class StorageEngine {
     current.products = [];
     current.stockMovements = [];
     current.invoices = [];
+    current.settlements = [];
     current.trash = current.trash || [];
     this.resetAudit(actor, 'بدء اليوم الأول (تصفير العمليات والسلف والمصروفات والمخزون)', { auditLog: current.auditLog, trash: current.trash } as DatabaseSchema);
     const json = this.nextRev();

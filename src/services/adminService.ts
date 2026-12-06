@@ -73,9 +73,13 @@ export const adminService = {
   },
 
   /** Create (no id) or edit a staff member and their login. */
-  saveEmployee(actor: Actor, input: { id?: string; name: string; phone: string; pinCode: string; jobRole: 'BARBER' | 'CASHIER' }): void {
+  saveEmployee(actor: Actor, input: { id?: string; name: string; phone: string; pinCode: string; jobRole: 'BARBER' | 'CASHIER'; commissionPercent?: number | null }): void {
     requireAdmin(actor);
     if (!input.name.trim()) throw new Error('يرجى إدخال اسم الموظف');
+    if (input.commissionPercent !== undefined && input.commissionPercent !== null) {
+      const p = Number(input.commissionPercent);
+      if (!Number.isFinite(p) || p < 0 || p > 100) throw new Error('نسبة الموظف لازم تكون بين 0 و 100');
+    }
     const pin = input.pinCode.trim() || '1111';
     const sameAs = (u: User) => u.pinCode === pin && !(input.id && u.employeeId === input.id);
     if (dbStorage.getDb().users.some(sameAs)) throw new Error('رمز الدخول (PIN) مستخدم لدى شخص آخر، اختر رمزاً مختلفاً');
@@ -86,6 +90,9 @@ export const adminService = {
         emp.name = input.name.trim();
         emp.phone = input.phone.trim();
         emp.pinCode = pin;
+        if (input.commissionPercent !== undefined) {
+          emp.commissionPercent = input.commissionPercent === null ? undefined : Number(input.commissionPercent);
+        }
         const u = d.users.find(x => x.employeeId === input.id);
         if (u) {
           u.displayName = input.name.trim();
@@ -104,6 +111,7 @@ export const adminService = {
       isActive: true,
       joinDate: new Date().toISOString().slice(0, 10),
       jobRole: input.jobRole,
+      commissionPercent: input.commissionPercent === null || input.commissionPercent === undefined ? undefined : Number(input.commissionPercent),
     };
     dbStorage.updateDb(d => {
       let n = d.employees.length + 1;

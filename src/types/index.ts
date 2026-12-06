@@ -26,6 +26,12 @@ export interface Employee {
   jobRole?: 'BARBER' | 'CASHIER';
   /** The admin's own employee profile (optional). It has no login of its own and counts as staff only while settings.adminAsEmployee is on. */
   isOwner?: boolean;
+  /**
+   * His share of the services he sells, in percent (50 = he takes half).
+   * Missing = not agreed yet: the settlement page asks for it once and saves it here.
+   * Changing it never changes a closed settlement: each settlement stores the percent it used.
+   */
+  commissionPercent?: number;
 }
 
 export interface ServiceType {
@@ -178,7 +184,7 @@ export interface AuditEntry {
   at: string;
   byUserId: string;
   byName: string;
-  action: 'VOID' | 'RESTORE' | 'VOID_STOCK' | 'RETURN_PRODUCT' | 'RESTORE_STOCK' | 'RESTORE_BACKUP' | 'RESET' | 'EDIT_OPERATION' | 'SETTINGS' | 'USER';
+  action: 'VOID' | 'RESTORE' | 'VOID_STOCK' | 'RETURN_PRODUCT' | 'RESTORE_STOCK' | 'RESTORE_BACKUP' | 'RESET' | 'EDIT_OPERATION' | 'SETTINGS' | 'USER' | 'SETTLE' | 'SETTLE_VOID';
   label: string;
 }
 
@@ -222,6 +228,75 @@ export interface Invoice {
   paymentMethod: 'CASH';
 }
 
+export interface SettlementDeduction {
+  id: string;
+  label: string; // سبب الخصم (بضاعة، تالف، مديونية قديمة...)
+  amount: number; // always positive: the amount taken off the employee
+}
+
+/** One advance line inside a settlement, frozen at the moment of settlement. */
+export interface SettledAdvanceLine {
+  id: string;
+  advanceNumber: string;
+  date: string;
+  amount: number; // what was still owed on it when the period was closed
+}
+
+/** One job (service sale) inside a closed month, frozen at the moment of settlement. */
+export interface SettledSaleLine {
+  id: string;
+  date: string;
+  name: string;
+  amount: number;
+}
+
+/**
+ * A closed monthly account for one employee. Written once, never edited:
+ * earnings (his percent of the month's services) + what was carried from the month before
+ * - the advances he still owes - deductions = the net he is paid. Whatever is left unpaid
+ * (or still owed by him) is the next period's opening balance.
+ * A mistake is fixed by the admin voiding the settlement (it stays in the archive, marked) and settling again.
+ */
+export interface EmployeeSettlement {
+  id: string;
+  settlementNumber: string; // SET-0001
+  employeeId: string;
+  employeeName: string;
+  periodKey: string; // YYYY-MM
+  periodStart: string; // ISO, first moment of the month
+  periodEnd: string; // ISO, last moment of the month
+  salesTotal: number; // his services revenue in the period
+  clientsCount: number;
+  /** Every job that makes up salesTotal, so the cashier can answer "ليه رصيدي كده؟". */
+  salesLines: SettledSaleLine[];
+  /** Part of salesTotal that was recorded after the previous month was closed (late entries). */
+  lateSalesTotal?: number;
+  commissionPercent: number;
+  earnings: number; // his share of salesTotal
+  /** SALES = computed from the recorded sales; TYPED = the cashier entered the amount himself. */
+  earningsSource: 'SALES' | 'TYPED';
+  openingCarry: number; // + still owed to him from before, - he still owed the shop
+  advances: SettledAdvanceLine[];
+  advanceIds: string[];
+  advancesTotal: number;
+  deductions: SettlementDeduction[];
+  deductionsTotal: number;
+  netPayable: number; // earnings + openingCarry - advancesTotal - deductionsTotal
+  paidAmount: number; // cash handed to him out of the drawer
+  carryForward: number; // netPayable - paidAmount: the next period's opening balance
+  settledAt: string;
+  settledByUserId: string;
+  settledByName: string;
+  settledByRole: UserRole;
+  note?: string;
+  /** Voided by the admin (audited). Stays in the archive; never counted again. */
+  voided?: boolean;
+  voidedAt?: string;
+  voidedByUserId?: string;
+  voidedByName?: string;
+  voidNote?: string;
+}
+
 export interface DatabaseSchema {
   version: number;
   settings: ShopSettings;
@@ -244,6 +319,8 @@ export interface DatabaseSchema {
   auditLog: AuditEntry[];
   /** Invoice snapshots for receipts and history (optional: missing on older data) */
   invoices?: Invoice[];
+  /** Closed monthly employee accounts (missing on older data: filled with an empty list on load) */
+  settlements: EmployeeSettlement[];
   /** Revision number, bumped on every save. Decides which copy is newer: the data file or the browser copy. */
   rev?: number;
   /** When this revision was saved (ISO) */

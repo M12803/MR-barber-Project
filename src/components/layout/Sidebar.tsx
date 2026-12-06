@@ -38,6 +38,7 @@ export const Sidebar: React.FC = () => {
     { id: 'sell', label: 'بيع منتجات', icon: Tag },
     { id: 'invoices', label: 'الفواتير', icon: Receipt },
     { id: 'advances', label: 'السلف', icon: HandCoins },
+    { id: 'settlement', label: 'تصفية الموظفين', icon: Wallet },
     { id: 'expenses', label: 'مصروفات الدرج', icon: Wallet },
     { id: 'inventory', label: 'المخزون', icon: Package },
     { id: 'purchases', label: 'المشتريات', icon: ShoppingCart },

@@ -22,6 +22,8 @@ export const EmployeesView: React.FC = () => {
   const [phone, setPhone] = useState('');
   const [pinCode, setPinCode] = useState('1111');
   const [jobRole, setJobRole] = useState<'BARBER' | 'CASHIER'>('BARBER');
+  /** نصيب الموظف من شغله بالنسبة المئوية (بيستخدم في تصفية آخر الشهر). */
+  const [commissionPercent, setCommissionPercent] = useState('');
 
   const nextFreePin = () => {
     const used = new Set(db.users.map(u => u.pinCode));
@@ -36,6 +38,7 @@ export const EmployeesView: React.FC = () => {
     setPhone('');
     setPinCode(nextFreePin());
     setJobRole('BARBER');
+    setCommissionPercent('');
     setIsAddModalOpen(true);
   };
 
@@ -44,6 +47,7 @@ export const EmployeesView: React.FC = () => {
     setName(emp.name);
     setPhone(emp.phone || '');
     setPinCode(emp.pinCode);
+    setCommissionPercent(emp.commissionPercent != null ? String(emp.commissionPercent) : '');
     setIsAddModalOpen(true);
   };
 
@@ -55,7 +59,14 @@ export const EmployeesView: React.FC = () => {
     }
 
     try {
-      adminService.saveEmployee(currentUser, { id: editingEmp?.id, name, phone, pinCode, jobRole });
+      adminService.saveEmployee(currentUser, {
+        id: editingEmp?.id,
+        name,
+        phone,
+        pinCode,
+        jobRole: editingEmp?.jobRole || jobRole,
+        commissionPercent: (editingEmp?.jobRole || jobRole) === 'CASHIER' ? null : commissionPercent.trim() === '' ? null : Number(commissionPercent),
+      });
     } catch (err) {
       alert((err as Error).message);
       return;
@@ -179,6 +190,10 @@ export const EmployeesView: React.FC = () => {
                     <span className="font-mono font-bold text-emerald-400">{formatCurrency(totalEarned)}</span>
                   </div>
                   <div className="flex justify-between text-slate-400">
+                    <span>نسبته من الشغل:</span>
+                    <span className="font-mono font-bold text-gold-300">{emp.commissionPercent != null ? `${emp.commissionPercent}%` : 'مش محددة'}</span>
+                  </div>
+                  <div className="flex justify-between text-slate-400">
                     <span>سلف متبقية:</span>
                     <span className="font-mono font-bold text-amber-400">{formatCurrency(remainingDebt)}</span>
                   </div>
@@ -268,8 +283,7 @@ export const EmployeesView: React.FC = () => {
           )}
 
           <div>
-            <label className="block text-slate-300 font-bold mb-1">رقم الهاتف (اختياري):</label>
-            <input
+            <label className="block text-slate-300 font-bold mb-1">رقم الهاتف (اختياري):</label>            <input
               type="text"
               value={phone}
               onChange={e => setPhone(e.target.value)}
@@ -277,6 +291,25 @@ export const EmployeesView: React.FC = () => {
               className="w-full bg-dark-800 border border-dark-700 rounded-xl px-3 py-2 font-mono text-slate-100 focus:outline-none focus:border-gold-500/60"
             />
           </div>
+
+          {(editingEmp?.jobRole || jobRole) !== 'CASHIER' && (
+            <div>
+              <label className="block text-slate-300 font-bold mb-1">نسبته من شغله % (اختياري):</label>
+              <input
+                type="number"
+                min="0"
+                max="100"
+                step="any"
+                value={commissionPercent}
+                onChange={e => setCommissionPercent(e.target.value)}
+                placeholder="مثال: 50"
+                className="w-full bg-dark-800 border border-dark-700 rounded-xl px-3 py-2 font-mono text-slate-100 focus:outline-none focus:border-gold-500/60"
+              />
+              <span className="text-[11px] text-slate-400 mt-1 block">
+                بتتطبق في تصفية آخر الشهر: نصيبه = شغله × النسبة. لو سيبتها فاضية، التصفية تطلب تحديدها.
+              </span>
+            </div>
+          )}
 
           <div>
             <label className="block text-slate-300 font-bold mb-1">

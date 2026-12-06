@@ -37,6 +37,8 @@ export interface DailyFinancialRecord {
   expenses: number;
   productSales: number;
   productPurchases: number;
+  /** Cash handed to employees in monthly settlements that day (out of the drawer). */
+  settlementsPaid: number;
   netDrawerCash: number;
   topEmployeeName: string;
   operationsCount: number;
@@ -58,6 +60,8 @@ export interface PeriodReport {
   drawerNetMovement: number;
   productSales: number;
   productPurchases: number;
+  /** Cash paid out in employee settlements in this period. */
+  settlementsPaid: number;
   serviceCounts: Record<string, { count: number; total: number }>;
   employeeRanking: EmployeeReportItem[];
 }
@@ -106,9 +110,13 @@ export const reportService = {
     const allExpenses = (db.expenses || []).reduce((s, e) => s + e.amount, 0);
     const allMovements = db.stockMovements || [];
     // Product sales go IN the same drawer, product purchases come OUT of it
+    const allSettlementsPaid = (db.settlements || [])
+      .filter(s => !s.voided)
+      .reduce((t, s) => t + (Number(s.paidAmount) || 0), 0);
+    // Monthly employee settlements are cash out of the same drawer.
     const drawerNetCash =
       allRevenue - allAdvancesTaken + allAdvancesRepaid - allExpenses +
-      sumProductSales(allMovements) - sumProductPurchases(allMovements);
+      sumProductSales(allMovements) - sumProductPurchases(allMovements) - allSettlementsPaid;
     const todayMovements = allMovements.filter(m => isToday(m.createdAt));
 
     return {
@@ -161,8 +169,11 @@ export const reportService = {
     const filteredMovements = (db.stockMovements || []).filter(m => inPeriod(m.createdAt, period, now));
     const productSales = sumProductSales(filteredMovements);
     const productPurchases = sumProductPurchases(filteredMovements);
+    const settlementsPaid = (db.settlements || [])
+      .filter(s => !s.voided && inPeriod(s.settledAt, period, now))
+      .reduce((t, s) => t + (Number(s.paidAmount) || 0), 0);
     const drawerNetMovement =
-      totalRevenue - totalAdvancesTaken + totalAdvancesRepaid - totalExpenses + productSales - productPurchases;
+      totalRevenue - totalAdvancesTaken + totalAdvancesRepaid - totalExpenses + productSales - productPurchases - settlementsPaid;
 
     // Employee ranking & performance
     const employeeRanking: EmployeeReportItem[] = staffOf(db).filter(e => e.jobRole !== 'CASHIER').map(emp => {
@@ -199,6 +210,7 @@ export const reportService = {
       drawerNetMovement,
       productSales,
       productPurchases,
+      settlementsPaid,
       serviceCounts,
       employeeRanking,
     };
@@ -223,6 +235,7 @@ export const reportService = {
       { 'البيان': 'مبيعات المنتجات للزبائن (جنيه)', 'القيمة': report.productSales },
       { 'البيان': 'مشتريات المنتجات للمخزن (جنيه)', 'القيمة': report.productPurchases },
       { 'البيان': 'صافي حركة درج المحل (جنيه)', 'القيمة': report.drawerNetMovement },
+      { 'البيان': 'المدفوع في تصفيات الموظفين (جنيه)', 'القيمة': report.settlementsPaid },
     ];
     const wsSummary = XLSX.utils.json_to_sheet(summaryData);
     XLSX.utils.book_append_sheet(wb, wsSummary, 'ملخص_الحسابات');
@@ -292,6 +305,7 @@ export const reportService = {
       'مصاريف ومستلزمات (جنيه)': d.expenses,
       'مبيعات منتجات (جنيه)': d.productSales,
       'مشتريات منتجات (جنيه)': d.productPurchases,
+      'تصفيات موظفين مدفوعة (جنيه)': d.settlementsPaid,
       'صافي حركة الدرج (جنيه)': d.netDrawerCash,
       'أعلى حلاق إيراداً': d.topEmployeeName,
     }));
@@ -320,6 +334,31 @@ export const reportService = {
       'ملغاة': m.isVoided ? 'نعم' : 'لا',
     }));
     XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(moveData), 'حركة_المخزون');
+
+    // 8. Employee settlements (closed months)
+    const settleData = (db.settlements || [])
+      .slice()
+      .sort((a, b) => b.periodKey.localeCompare(a.periodKey) || b.settledAt.localeCompare(a.settledAt))
+      .map(s => ({
+        'الكود': s.settlementNumber,
+        'الموظف': s.employeeName,
+        'الشهر': s.periodKey,
+        'من': s.periodStart.slice(0, 10),
+        'إلى': s.periodEnd.slice(0, 10),
+        'إجمالي شغله': s.salesTotal,
+        'النسبة %': s.commissionPercent,
+        'مستحقاته': s.earnings,
+        'رصيد مرحّل': s.openingCarry,
+        'السلف المخصومة': s.advancesTotal,
+        'الخصومات': s.deductionsTotal,
+        'الصافي': s.netPayable,
+        'المدفوع': s.paidAmount,
+        'المتنقل للشهر الجديد': s.carryForward,
+        'الحالة': s.voided ? 'ملغاة' : 'مقفولة',
+        'نفّذها': s.settledByName,
+        'تاريخ التصفية': formatDateTime(s.settledAt),
+      }));
+    XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(settleData), 'تصفيات_الموظفين');
 
     const dateStr = new Date().toISOString().slice(0, 10);
     XLSX.writeFile(wb, `تقرير_الصالون_${period}_${dateStr}.xlsx`);
@@ -350,6 +389,9 @@ export const reportService = {
     });
     (db.stockMovements || []).forEach(m => {
       if (m.createdAt) dateSet.add(localDateKey(m.createdAt));
+    });
+    (db.settlements || []).forEach(s => {
+      if (!s.voided && s.settledAt) dateSet.add(localDateKey(s.settledAt));
     });
 
     const dayNamesArabic = ['الأحد', 'الإثنين', 'الثلاثاء', 'الأربعاء', 'الخميس', 'الجمعة', 'السبت'];
@@ -385,7 +427,10 @@ export const reportService = {
       const dayMoves = (db.stockMovements || []).filter(m => m.createdAt && localDateKey(m.createdAt) === dStr);
       const productSales = sumProductSales(dayMoves);
       const productPurchases = sumProductPurchases(dayMoves);
-      const netDrawerCash = revenue - advancesTaken + advancesRepaid - expenses + productSales - productPurchases;
+      const settlementsPaid = (db.settlements || [])
+        .filter(s => !s.voided && s.settledAt && localDateKey(s.settledAt) === dStr)
+        .reduce((t, s) => t + (Number(s.paidAmount) || 0), 0);
+      const netDrawerCash = revenue - advancesTaken + advancesRepaid - expenses + productSales - productPurchases - settlementsPaid;
 
       // Group by employee for this date
       const empMap: Record<string, { name: string; clientsCount: number; revenue: number; seen: Set<string> }> = {};
@@ -422,6 +467,7 @@ export const reportService = {
         expenses,
         productSales,
         productPurchases,
+        settlementsPaid,
         netDrawerCash,
         topEmployeeName,
         operationsCount: ops.length,
