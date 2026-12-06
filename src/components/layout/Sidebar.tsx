@@ -52,6 +52,8 @@ export const Sidebar: React.FC = () => {
       items: [
         { id: 'employees', label: 'الموظفون', icon: Users },
         { id: 'operations', label: 'العمليات والسلف والمصاريف', icon: Receipt, badge: pendingAdvances > 0 ? pendingAdvances : undefined },
+        // وضع الموظفين: مفيش مكتب كاشير، فالتصفية بتفضل متاحة للأدمن من قسم الإدارة
+        ...(cashierOn ? [] : [{ id: 'settlement', label: 'تصفية الموظفين', icon: Wallet }]),
         { id: 'pricing', label: 'الخدمات والأسعار', icon: Tag },
         ...(cashierOn ? [] : [
           { id: 'pos', label: 'فاتورة جديدة', icon: FilePlus2 },

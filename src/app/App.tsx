@@ -144,7 +144,8 @@ export const AppContent: React.FC = () => {
       case 'inventory':
         return <InventoryView />;
       case 'settlement':
-        return db.settings.cashierMode === true ? <SettlementView /> : <AdminDashboard />;
+        // التصفية مش مرتبطة بوضع الكاشير: أي صالون بيدفع حلاقينه آخر الشهر.
+        return <SettlementView />;
       case 'reports':
         return <ReportsView />;
       case 'settings':
