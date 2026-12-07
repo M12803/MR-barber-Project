@@ -4,7 +4,7 @@ A point-of-sale and shop management app for a single barber shop (Mohamed Ramada
 
 It is built for the owner (admin), a cashier, and the barbers. It records haircuts and product sales on invoices, tracks stock, advances and drawer expenses, and shows the cash that should be in the drawer at any moment.
 
-Stack: React, TypeScript, Vite. Data is stored in the browser on the laptop (no server, no account, no subscription).
+Stack: React, TypeScript, Vite. Data lives in one JSON file on the laptop, written by a small local server script (no account, no subscription, no internet).
 
 ![Cashier home](docs/screenshots/02-cashier-home.png)
 
@@ -104,6 +104,7 @@ In Operations, the admin can correct a recorded service line (name, price, emplo
 - Optional employee profile for the admin (Employees page, off by default). When on, the admin appears in the employee pickers on the invoice screen and product sales like a barber, and the revenue counts on that profile. The invoice still records him as the cashier. When off, he appears in no employee picker or employee report.
 - Services and prices.
 - Reports for a period, with Excel export.
+- Monthly employee settlement (تصفية الموظفين): close a month, pay the barber his share minus advances, carry the balance to the next month, and print the statement.
 - Soft delete with a trash bin, and an audit log.
 - Safety and backup: automatic rolling snapshots, manual backup and restore.
 
@@ -154,7 +155,7 @@ All screenshots in this file come from the app running with demo data and are st
 - **Screens** (`src/features`) call services only.
 - **Guards** check role and mode before every action.
 - **Services** (`src/services`): `invoiceService`, `productService`, `operationService`, `serviceService`, `advanceService`, `expenseService`, `reportService`, `cashierStats`, `trashService`, `adminService`, `backupService`, `modeGuard`.
-- **Storage** (`src/lib/db/storage.ts`): one database object in the browser's localStorage, plus rolling snapshots in IndexedDB.
+- **Storage** (`src/lib/db/storage.ts`): the data file on the machine (`%LOCALAPPDATA%\MRBarbers\mr-barbers-db.json`, served by `scripts\server.ps1`). The browser's localStorage is a crash journal, and IndexedDB keeps rolling snapshots.
 
 ### How invoices, stock and the drawer connect
 
@@ -194,23 +195,24 @@ If you changed the source code, rebuild before running (see the developer path b
 
 ### Path 1: no installation (prebuilt `dist/`)
 
-Needs: Windows with PowerShell (included in Windows) and Microsoft Edge or Google Chrome.
+Needs: Windows with PowerShell (included in Windows) and Microsoft Edge or Google Chrome. No admin rights, no Node.js.
 
-1. Download or clone the project (see above) and open the folder.
-2. Double-click `تشغيل_الصالون.bat`.
+1. Download or clone the project (see above), then extract the ZIP (right-click, Extract All) into a fixed folder such as `C:\MR-Barbers`. Do not run anything from inside the ZIP.
+2. Double-click `START.bat` (or `تشغيل_الصالون.bat`, the same thing). The ASCII name still works if a ZIP extractor mangles the Arabic file names.
 3. `scripts\launch.ps1` checks port 5173:
    - Free: it starts the server from `scripts\server.ps1` on 5173.
-   - Held by this same app serving this same folder: it does not start a second copy; it just opens the browser on that address.
+   - Held by this same app serving this same folder: it does not start a second copy; it just opens the window on that address.
    - Held by an older server of this app (a copy started before the latest build): it stops that old server and starts a fresh one on 5173, so the address and the saved data stay the same and you never see an old build.
-   - Held by another program: it serves on the next free port (5174, 5175, ... up to 5182) and prints a warning that data is per address, so the app will look empty on a new port.
-4. The server runs hidden; there is no black window to keep open. The launcher prints, in its own window, the address it opened and the folder it is serving, and that window stays about 10 seconds so you can read it. The app opens in its own window (Edge app mode; if Edge is missing it tries Chrome, then the default browser).
+   - Held by another program: it serves on the next free port (5174, 5175, ... up to 5182) and says so. The data file is not tied to the address, so nothing is lost.
+4. The server runs hidden on `127.0.0.1` over a plain socket, not `HttpListener`, so it needs no administrator rights and no `netsh urlacl` reservation. The launcher prints, in its own window, the address it opened and the folder it is serving, and that window stays about 8 seconds so you can read it. The app opens in its own window (Edge app mode; if Edge is missing it tries Chrome, then the default browser).
 5. To stop the app, double-click `scripts\stop-server.bat`. Closing the browser window alone does not stop the server, and that is fine: the next launch reuses it.
+6. If it does not start, run `scripts\diagnose.bat`. It writes `diagnostics.txt` in the project folder (folders, ports, a server self-test, the last log lines). Send that file.
 
-Note: the launcher scripts were written and reviewed from their source; they have not been run on a Windows machine in this session.
+Every path is resolved from the script's own folder, so the app works from any working directory and from any folder it was copied to.
 
 ### Path 2: developer path
 
-Needs: Node.js 18 or newer, and internet for the first install (the `xlsx` package is fetched from cdn.sheetjs.com).
+Needs: Node.js 20 or 22 LTS (Vite 6 accepts 18, 20 or 22; 18 is out of support), and internet for the first install (the `xlsx` package is fetched from cdn.sheetjs.com).
 
 ```
 npm install
@@ -220,6 +222,8 @@ npm run build    # type-check and build into dist/
 
 `scripts\start-windows.bat` does the same for the dev server: it runs `npm install` if `node_modules` is missing, then `npm run dev`.
 
+`npm run dev` and `npm run preview` have no data API, so they keep the data in the browser only. The data file is written only when the app is served by `scripts\server.ps1` (START.bat, تشغيل_الصالون.bat, or the shortcut).
+
 After `npm run build`, commit the new `dist/` if you want the no-install path to get the change.
 
 ## Desktop icon on Windows
@@ -227,9 +231,11 @@ After `npm run build`, commit the new `dist/` if you want the no-install path to
 The app is meant to be used as a desktop app: its own window, no tabs, no address bar, and the salon logo as the icon.
 
 1. Open the project folder, then the `scripts` folder.
-2. Double-click `انشاء_اختصار_سطح_المكتب.bat`.
-3. A shortcut named "صالون محمد رمضان" appears on the Desktop with the salon logo (`dist\brand\logo.ico`, generated from the app's own logo).
+2. Double-click `create-shortcut.bat` (or `انشاء_اختصار_سطح_المكتب.bat`, the same thing).
+3. A shortcut named "صالون محمد رمضان" appears on the Desktop with the salon logo (`dist\brand\logo.ico`, generated from the app's own logo). It uses the Desktop folder Windows reports, so a OneDrive-redirected Desktop works too.
 4. Double-click it. Nothing installs and no black window appears: the shortcut runs `scripts\launch.ps1` hidden, the launcher waits until the app answers, then opens `http://localhost:5173` in Edge app mode (`msedge --app=...`). If Edge is missing it uses Chrome app mode, then the default browser.
+5. If Windows refuses to create the `.lnk`, the script writes `صالون محمد رمضان.bat` to the Desktop instead, which opens the same app.
+6. If the shortcut does nothing, run `scripts\diagnose.bat` and send `diagnostics.txt`.
 
 To remove it, double-click `scripts\مسح_اختصار_سطح_المكتب.bat`. That deletes the shortcut only; the data file is not touched.
 
@@ -269,7 +275,7 @@ The cashier account is not seeded. The admin creates it on the employees page wi
 - The browser keeps a copy only as a crash journal: if the app dies before a write reaches the file, the next start pushes the newer copy to the file.
 - Backup and restore are in Settings. Rolling snapshots are kept automatically (IndexedDB).
 - Excel export is in the reports page and the dashboard.
-- Clearing the browser's site data deletes the shop data. Take backups.
+- The browser copy is only a crash journal: clearing the browser's site data does not touch the data file. Deleting the data file does, so keep the downloaded backups.
 
 ## Project structure
 

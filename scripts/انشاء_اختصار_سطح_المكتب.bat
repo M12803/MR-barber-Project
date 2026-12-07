@@ -1,23 +1,4 @@
 @echo off
-chcp 65001 > nul
-title إنشاء اختصار سطح المكتب - صالون محمد رمضان
-echo ====================================================
-echo        إنشاء أيقونة صالون محمد رمضان على سطح المكتب
-echo ====================================================
-echo.
-
-powershell -NoProfile -ExecutionPolicy Bypass -File "%~dp0create-shortcut.ps1"
-if errorlevel 1 (
-  echo.
-  echo حصلت مشكلة. اقرأ الرسالة اللي فوق.
-  pause
-  exit /b 1
-)
-
-echo.
-echo ====================================================
-echo  تم. دوس دبل كليك على أيقونة «صالون محمد رمضان» على سطح المكتب.
-echo ====================================================
-echo.
-pause
-exit /b 0
+rem Creates the desktop shortcut.
+call "%~dp0create-shortcut.bat"
+exit /b
