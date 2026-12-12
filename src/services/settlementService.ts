@@ -83,13 +83,23 @@ export const activeSettlements = (db: DatabaseSchema, employeeId?: string): Empl
 export function lastSettlement(db: DatabaseSchema, employeeId: string): EmployeeSettlement | null {
   const list = activeSettlements(db, employeeId);
   if (list.length === 0) return null;
-  return list.reduce((a, b) => (b.periodKey > a.periodKey ? b : a));
+  // Two settlements can now share a month (an extra one mid-month), so the newest close wins.
+  return list.reduce((a, b) =>
+    b.periodKey > a.periodKey || (b.periodKey === a.periodKey && Date.parse(b.settledAt) > Date.parse(a.settledAt)) ? b : a
+  );
 }
 
 /** Advances already taken into a closed month: they must never be deducted twice. */
 export function settledAdvanceIds(db: DatabaseSchema, employeeId: string): Set<string> {
   const used = new Set<string>();
   activeSettlements(db, employeeId).forEach(s => (s.advanceIds || []).forEach(id => used.add(id)));
+  return used;
+}
+
+/** Jobs already paid in a closed month: a sale must never be counted in two settlements. */
+export function settledOperationIds(db: DatabaseSchema, employeeId: string): Set<string> {
+  const used = new Set<string>();
+  activeSettlements(db, employeeId).forEach(s => (s.salesLines || []).forEach(l => used.add(l.id)));
   return used;
 }
 
@@ -121,8 +131,10 @@ export interface PeriodSales {
 export function salesIn(db: DatabaseSchema, employeeId: string, start: string, end: string): PeriodSales {
   const from = Date.parse(start);
   const to = Date.parse(end);
+  // A job already paid in a closed settlement is never counted again, whatever the date range says.
+  const paid = settledOperationIds(db, employeeId);
   const ops = (db.operations || [])
-    .filter(o => o.employeeId === employeeId && o.createdAt && Date.parse(o.createdAt) >= from && Date.parse(o.createdAt) <= to)
+    .filter(o => o.employeeId === employeeId && o.createdAt && !paid.has(o.id) && Date.parse(o.createdAt) >= from && Date.parse(o.createdAt) <= to)
     .sort((a, b) => Date.parse(a.createdAt) - Date.parse(b.createdAt));
   return {
     total: round2(ops.reduce((s, o) => s + (Number(o.amount) || 0), 0)),
@@ -212,6 +224,8 @@ export interface SettlementPreview {
   lateSalesTotal: number;
   /** null = no percent agreed for this employee yet. */
   commissionPercent: number | null;
+  /** Where that percent came from: the employee's own, the shop-wide one, or typed for this settlement. */
+  commissionSource: 'EMPLOYEE' | 'GLOBAL' | 'TYPED' | null;
   earnings: number;
   earningsSource: 'SALES' | 'TYPED';
   openingCarry: number;
@@ -236,10 +250,16 @@ export function buildPreview(db: DatabaseSchema, input: SettlementInput, now: Da
   const { start, end } = monthBounds(input.monthKey);
   const last = lastSettlement(db, employee.id);
   const isFirst = !last;
+  // An extra settlement inside the month that is still open covers the days since the last close, up to now.
+  const isRepeat = !!last && last.periodKey === input.monthKey;
+  const periodStart = isRepeat ? last!.settledAt : start;
+  const periodEnd = isRepeat ? now.toISOString() : end;
   // شغل اتسجل بعد ما الشهر اللي فات اتقفل وقبل ما يخلص: يتنقل للتصفية اللي جاية بدل ما يضيع
-  let sales = salesIn(db, employee.id, start, end);
+  // A repeat reads from the start of the month and relies on the paid-jobs exclusion, so nothing recorded
+  // before the last close can be missed and nothing already paid can be counted twice.
+  let sales = salesIn(db, employee.id, isRepeat ? start : periodStart, periodEnd);
   let lateSales: { total: number; lines: SettledSaleLine[] } = { total: 0, lines: [] };
-  if (last && Date.parse(last.settledAt) < Date.parse(last.periodEnd)) {
+  if (last && !isRepeat && Date.parse(last.settledAt) < Date.parse(last.periodEnd)) {
     const late = salesIn(db, employee.id, last.settledAt, last.periodEnd);
     if (late.linesCount > 0) {
       lateSales = { total: late.total, lines: late.lines };
@@ -253,12 +273,16 @@ export function buildPreview(db: DatabaseSchema, input: SettlementInput, now: Da
   }
   const openingCarry = last ? round2(Number(last.carryForward) || 0) : 0;
 
-  const percent =
-    input.commissionPercent === null || input.commissionPercent === undefined
-      ? typeof employee.commissionPercent === 'number'
-        ? employee.commissionPercent
-        : null
-      : Number(input.commissionPercent);
+  // Order: the percent typed for this settlement (admin only) > the employee's own deal > the shop-wide percent.
+  const typedPercent = input.commissionPercent === null || input.commissionPercent === undefined ? null : Number(input.commissionPercent);
+  const globalPercent = typeof db.settings?.staffCommissionPercent === 'number' ? db.settings.staffCommissionPercent : null;
+  const percent = typedPercent !== null
+    ? typedPercent
+    : typeof employee.commissionPercent === 'number'
+      ? employee.commissionPercent
+      : globalPercent;
+  const percentSource: 'EMPLOYEE' | 'GLOBAL' | 'TYPED' | null =
+    percent === null ? null : typedPercent !== null ? 'TYPED' : typeof employee.commissionPercent === 'number' ? 'EMPLOYEE' : 'GLOBAL';
 
   const typed = input.earningsOverride !== null && input.earningsOverride !== undefined;
   const earnings = typed
@@ -285,8 +309,9 @@ export function buildPreview(db: DatabaseSchema, input: SettlementInput, now: Da
   const nowKey = currentMonthKey(now);
   let blocked: string | undefined;
   if (input.monthKey > nowKey) blocked = 'مينفعش تصفّي شهر لسه ما جاش';
+  else if (isRepeat && sales.total <= MONEY_EPS && advances.length === 0 && deductions.length === 0) blocked = 'مفيش شغل جديد للموظف من آخر تصفية، فمفيش حاجة تتصفّى';
   else if (typed && !Number.isFinite(Number(input.earningsOverride))) blocked = 'المستحقات المكتوبة غير صحيحة';
-  else if (!typed && percent === null) blocked = 'الموظف ملوش نسبة محفوظة. الأدمن يحددها من شاشة الموظفين الأول (أو اكتب مستحقاته بنفسك لو أنت الأدمن)';
+  else if (!typed && percent === null) blocked = 'الموظف ملوش نسبة محفوظة، والأدمن ماحددش نسبة عامة للموظفين. حدد نسبة من الإعدادات أو من حساب الموظف';
   else if (percent !== null && (percent < 0 || percent > 100)) blocked = 'النسبة لازم تكون بين 0 و 100';
   else if (!Number.isFinite(paidAmount) || paidAmount < 0) blocked = 'المبلغ المدفوع غير صحيح';
   else if (netPayable < -MONEY_EPS && paidAmount > MONEY_EPS) blocked = 'مفيش مستحقات له الشهر ده، اللي عليه بيتنقل للشهر الجديد';
@@ -297,12 +322,13 @@ export function buildPreview(db: DatabaseSchema, input: SettlementInput, now: Da
   return {
     employee,
     monthKey: input.monthKey,
-    periodStart: start,
-    periodEnd: end,
+    periodStart,
+    periodEnd,
     isFirst,
     sales,
     lateSalesTotal: lateSales.total,
     commissionPercent: percent,
+    commissionSource: percentSource,
     earnings,
     earningsSource: typed ? 'TYPED' : 'SALES',
     openingCarry,
@@ -345,9 +371,11 @@ export function settle(actor: Actor, input: SettleInput): EmployeeSettlement {
   const last = lastSettlement(db, employee.id);
   if (last) {
     const expected = addMonths(last.periodKey, 1);
-    if (input.monthKey === last.periodKey) throw new Error(`شهر ${monthLabel(last.periodKey)} متصفّي بالفعل`);
-    if (input.monthKey < expected) throw new Error(`${monthLabel(input.monthKey)} قبل آخر شهر مقفول (${monthLabel(last.periodKey)}).`);
-    if (input.monthKey > expected) throw new Error(`الشهور بتتقفل بالترتيب: صفّي ${monthLabel(expected)} الأول.`);
+    // A second settlement in the month that is still open is allowed: it pays only what came after the last close.
+    const isRepeat = input.monthKey === last.periodKey && input.monthKey === nowKey;
+    if (input.monthKey === last.periodKey && !isRepeat) throw new Error(`شهر ${monthLabel(last.periodKey)} متصفّي بالفعل`);
+    if (!isRepeat && input.monthKey < expected) throw new Error(`${monthLabel(input.monthKey)} قبل آخر شهر مقفول (${monthLabel(last.periodKey)}).`);
+    if (!isRepeat && input.monthKey > expected) throw new Error(`الشهور بتتقفل بالترتيب: صفّي ${monthLabel(expected)} الأول.`);
   }
 
   const preview = buildPreview(db, input);
@@ -391,6 +419,7 @@ export function settle(actor: Actor, input: SettleInput): EmployeeSettlement {
     salesLines: preview.sales.lines,
     lateSalesTotal: preview.lateSalesTotal,
     commissionPercent: preview.commissionPercent ?? 0,
+    commissionSource: preview.commissionSource ?? undefined,
     earnings: preview.earnings,
     earningsSource: preview.earningsSource,
     openingCarry: preview.openingCarry,
@@ -519,7 +548,9 @@ export function settlementStats(db: DatabaseSchema, now: Date = new Date()): Set
   const latestPerEmployee = new Map<string, EmployeeSettlement>();
   active.forEach(s => {
     const cur = latestPerEmployee.get(s.employeeId);
-    if (!cur || s.periodKey > cur.periodKey) latestPerEmployee.set(s.employeeId, s);
+    if (!cur || s.periodKey > cur.periodKey || (s.periodKey === cur.periodKey && Date.parse(s.settledAt) > Date.parse(cur.settledAt))) {
+      latestPerEmployee.set(s.employeeId, s);
+    }
   });
   let owedToEmployees = 0;
   let owedByEmployees = 0;
@@ -540,7 +571,7 @@ export function settlementStats(db: DatabaseSchema, now: Date = new Date()): Set
 export function settlementsOf(db: DatabaseSchema, employeeId: string): EmployeeSettlement[] {
   return allSettlements(db)
     .filter(s => s.employeeId === employeeId)
-    .sort((a, b) => b.periodKey.localeCompare(a.periodKey));
+    .sort((a, b) => b.periodKey.localeCompare(a.periodKey) || b.settledAt.localeCompare(a.settledAt));
 }
 
 /** Every closed month, newest period first; voided rows kept at the end of their own employee's list. */
