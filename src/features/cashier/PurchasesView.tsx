@@ -64,7 +64,7 @@ export const PurchasesView: React.FC = () => {
 
       <Card title="عملية شراء جديدة">
         {products.length === 0 && !isAdmin ? (
-          <Notice tone="err">لا توجد منتجات مفعلة في المخزن حالياً. يجب على الأدمن إضافة المنتجات أولاً قبل تسجيل المشتريات.</Notice>
+          <Notice tone="err">لا توجد منتجات مفعلة في المخزن حالياً. أضف منتجاً جديداً من صفحة المخزون الأول، وبعدها سجّل الشراء.</Notice>
         ) : (
           <>
             <div className="grid grid-cols-2 gap-4 mb-4">
