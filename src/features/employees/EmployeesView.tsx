@@ -294,7 +294,7 @@ export const EmployeesView: React.FC = () => {
 
           {(editingEmp?.jobRole || jobRole) !== 'CASHIER' && (
             <div>
-              <label className="block text-slate-300 font-bold mb-1">نسبته من شغله % (اختياري):</label>
+              <label className="block text-slate-300 font-bold mb-1">نسبته من شغله % (اختياري — لو فاضية ياخد النسبة العامة):</label>
               <input
                 type="number"
                 min="0"
@@ -306,7 +306,7 @@ export const EmployeesView: React.FC = () => {
                 className="w-full bg-dark-800 border border-dark-700 rounded-xl px-3 py-2 font-mono text-slate-100 focus:outline-none focus:border-gold-500/60"
               />
               <span className="text-[11px] text-slate-400 mt-1 block">
-                بتتطبق في تصفية آخر الشهر: نصيبه = شغله × النسبة. لو سيبتها فاضية، التصفية تطلب تحديدها.
+                بتتطبق في تصفية آخر الشهر: نصيبه = شغله × النسبة. لو سيبتها فاضية، ياخد النسبة العامة للموظفين من الإعدادات.
               </span>
             </div>
           )}
