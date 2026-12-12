@@ -38,9 +38,16 @@ export function buildServiceSale(
   const listPrice = getServicePrice(service, employeeId);
   let amount = listPrice;
   if (amountOverride !== undefined && amountOverride !== listPrice) {
-    if (actor.role !== 'ADMIN') throw new Error('السعر يحدده الأدمن فقط');
     if (!Number.isFinite(amountOverride) || amountOverride <= 0) throw new Error('السعر غير صحيح');
-    amount = amountOverride;
+    if (actor.role === 'ADMIN') {
+      amount = amountOverride;
+    } else if (actor.role === 'CASHIER') {
+      // The cashier may charge more than the listed price, never less (no discounts).
+      if (amountOverride < listPrice) throw new Error('الكاشير يقدر يزوّد السعر عن المسجل بس. التقليل للأدمن فقط');
+      amount = amountOverride;
+    } else {
+      throw new Error('السعر يحدده الأدمن فقط');
+    }
   }
   if (!(amount > 0)) throw new Error('سعر الخدمة غير محدد');
   return {
