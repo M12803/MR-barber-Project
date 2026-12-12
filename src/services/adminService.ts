@@ -21,6 +21,20 @@ export const adminService = {
     });
   },
 
+  /** The shop-wide percent every barber without his own gets. Admin only; null clears it. */
+  setStaffCommissionPercent(actor: Actor, percent: number | null): void {
+    requireAdmin(actor);
+    if (percent !== null) {
+      const p = Number(percent);
+      if (!Number.isFinite(p) || p < 0 || p > 100) throw new Error('النسبة لازم تكون بين 0 و 100');
+    }
+    dbStorage.updateDb(d => {
+      if (percent === null) delete d.settings.staffCommissionPercent;
+      else d.settings.staffCommissionPercent = Number(percent);
+      writeAudit(d, who(actor), 'SETTINGS', percent === null ? 'مسح نسبة الموظفين العامة' : `نسبة الموظفين العامة ${percent}%`);
+    });
+  },
+
   /** Switch between the old direct mode (false) and cashier mode (true). Nothing is deleted; the data and reports stay the same. */
   setCashierMode(actor: Actor, on: boolean): void {
     requireAdmin(actor);
