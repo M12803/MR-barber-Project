@@ -100,6 +100,8 @@ export interface ShopSettings {
   cashierMode?: boolean;
   /** Missing/false = the admin is only a user. true = his owner profile (Employee.isOwner) is a normal employee in pickers and reports. */
   adminAsEmployee?: boolean;
+  /** The shop-wide percentage used for any barber who has no percentage of his own. Admin only. */
+  staffCommissionPercent?: number;
 }
 
 export interface ShiftLog {
@@ -272,6 +274,8 @@ export interface EmployeeSettlement {
   /** Part of salesTotal that was recorded after the previous month was closed (late entries). */
   lateSalesTotal?: number;
   commissionPercent: number;
+  /** Where the percent came from: the employee's own deal, the shop-wide percent, or typed for this settlement. */
+  commissionSource?: 'EMPLOYEE' | 'GLOBAL' | 'TYPED';
   earnings: number; // his share of salesTotal
   /** SALES = computed from the recorded sales; TYPED = the cashier entered the amount himself. */
   earningsSource: 'SALES' | 'TYPED';
