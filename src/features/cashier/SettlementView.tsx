@@ -66,8 +66,13 @@ export const SettlementView: React.FC = () => {
   const staff = db.employees.filter(e => e.jobRole !== 'CASHIER' && (!e.isOwner || db.settings.adminAsEmployee === true));
   const selected = staff.find(e => e.id === empId) || null;
   const last = empId ? lastSettlement(db, empId) : null;
-  const monthOptions = empId ? (last ? [addMonths(last.periodKey, 1)] : firstSettlementMonths(db, empId)) : [];
-  const monthKey = month || (last ? addMonths(last.periodKey, 1) : currentMonthKey());
+  // الشهر المفتوح: لو آخر تصفية على الشهر الحالي، ينفع تصفية إضافية في أي وقت
+  const openMonth = last && last.periodKey === currentMonthKey() ? last.periodKey : null;
+  const monthOptions = empId
+    ? (last ? [...(openMonth ? [openMonth] : []), addMonths(last.periodKey, 1)] : firstSettlementMonths(db, empId))
+    : [];
+  const monthKey = month || (last ? (openMonth || addMonths(last.periodKey, 1)) : currentMonthKey());
+  const isRepeat = !!last && monthKey === last.periodKey;
 
   const stats = settlementStats(db);
   const needs = settlementNeeds(db);
@@ -234,7 +239,8 @@ export const SettlementView: React.FC = () => {
                   ) : (
                     <div className="bg-dark-850 border border-dark-800 rounded-xl px-3.5 py-3">
                       <span className="text-[11px] text-slate-500 block">نسبته من الشغل (محددة من الأدمن)</span>
-                      <span className="font-mono font-black text-gold-300">{selected?.commissionPercent != null ? `${selected.commissionPercent}%` : 'مش محددة — كلم الأدمن'}</span>
+                      <span className="font-mono font-black text-gold-300">{selected?.commissionPercent != null ? `${selected.commissionPercent}%` : 'النسبة العامة'}</span>
+                      <span className="block text-[11px] text-slate-500 mt-0.5">{selected?.commissionPercent != null ? 'من حسابه' : 'مفيش نسبة خاصة بحسابه'}</span>
                     </div>
                   )}
 
@@ -283,7 +289,11 @@ export const SettlementView: React.FC = () => {
             ) : (
               <>
                 {preview.blocked && <Notice tone="err">{preview.blocked}</Notice>}
-                {monthKey === currentMonthKey() && (
+                {isRepeat ? (
+                  <Notice tone="ok">
+                    تصفية إضافية: بتغطي شغل {preview.employee.name} من آخر تصفية ({formatDateTime(last!.settledAt)}) لحد دلوقتي. اللي بيتحسب هو الشغل الجديد بس، وأي شغل يتسجل بعد كده هيتحسب في التصفية اللي بعدها.
+                  </Notice>
+                ) : monthKey === currentMonthKey() && (
                   <Notice tone="err">
                     الشهر الحالي لسه ما خلصش. لو قفلته دلوقتي، أي شغل هيتسجل بعد كده هيتحسب في تصفية الشهر الجاي، مش في الشهر ده.
                   </Notice>
@@ -311,7 +321,7 @@ export const SettlementView: React.FC = () => {
                   </div>
 
                   <div className="mt-4 border-t border-dark-800 pt-3 space-y-1.5 text-sm">
-                    <Row l={`مستحقاته: ${preview.commissionPercent ?? 0}% من شغل الشهر`} v={formatCurrency(preview.earnings)} />
+                    <Row l={`مستحقاته: ${preview.commissionPercent ?? 0}% من شغل الشهر${preview.commissionSource === 'EMPLOYEE' ? ' (نسبته الخاصة)' : preview.commissionSource === 'GLOBAL' ? ' (النسبة العامة)' : preview.commissionSource === 'TYPED' ? ' (مكتوبة في التصفية دي)' : ''}`} v={formatCurrency(preview.earnings)} />
                     <Row l="رصيد مرحّل من الشهر اللي قبله" v={formatCurrency(preview.openingCarry)} muted={Math.abs(preview.openingCarry) < 0.005} />
                     <Row l={`سلف مخصومة (${preview.advances.length})`} v={`- ${formatCurrency(preview.advancesTotal)}`} />
                     {preview.deductions.length > 0 && <Row l={`خصومات (${preview.deductions.length})`} v={`- ${formatCurrency(preview.deductionsTotal)}`} />}
@@ -390,7 +400,9 @@ export const SettlementView: React.FC = () => {
                   )}
 
                   <Button className="w-full h-12 mt-4" disabled={!!preview.blocked} onClick={() => setConfirming(true)}>
-                    صفّي {preview.employee.name} لشهر {monthLabel(preview.monthKey)}
+                    {isRepeat
+                      ? `صفّي ${preview.employee.name} من آخر تصفية لحد النهارده`
+                      : `صفّي ${preview.employee.name} لشهر ${monthLabel(preview.monthKey)}`}
                   </Button>
                 </Card>
 
@@ -517,6 +529,7 @@ export const SettlementView: React.FC = () => {
             <div className="bg-dark-900 border border-dark-800 rounded-xl p-4 text-sm space-y-1.5">
               <Row l="الموظف" v={preview.employee.name} />
               <Row l="الشهر" v={monthLabel(preview.monthKey)} />
+              {isRepeat && <Row l="الفترة" v={`من ${formatDateTime(preview.periodStart)} لحد ${formatDateTime(preview.periodEnd)}`} />}
               <Row l="إجمالي شغله" v={formatCurrency(preview.sales.total)} />
               <Row l={`نصيبه (${preview.commissionPercent ?? 0}%)`} v={formatCurrency(preview.earnings)} />
               <Row l="رصيد مرحّل" v={formatCurrency(preview.openingCarry)} />
@@ -526,7 +539,11 @@ export const SettlementView: React.FC = () => {
               <Row l="هيتدفع له الآن (خارج من الدرج)" v={formatCurrency(preview.paidAmount)} strong />
               <Row l="هيتنقل للشهر الجديد" v={formatCurrency(Math.abs(preview.carryForward))} />
             </div>
-            <Notice tone="ok">الشهر هيتقفل نهائياً. أي تصحيح بعد كده يكون بإلغاء من الأدمن أو تصحيح في الشهر الجديد.</Notice>
+            <Notice tone="ok">
+              {isRepeat
+                ? 'التصفية دي هتتقفل وتتحفظ بالتاريخ والأرقام دي. الشغل الجديد بعد كده هيتحسب في تصفية تانية، والشغل اللي اتقبض هنا ما يتقبضش تاني.'
+                : 'الشهر هيتقفل نهائياً. أي تصحيح بعد كده يكون بإلغاء من الأدمن أو تصحيح في الشهر الجديد.'}
+            </Notice>
             <div className="flex justify-end gap-3">
               <Button variant="secondary" onClick={() => setConfirming(false)}>رجوع</Button>
               <Button onClick={doSettle}>أيوه، اقفل الشهر وصفّي</Button>
