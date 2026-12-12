@@ -30,6 +30,7 @@ export const InventoryView: React.FC = () => {
   const [salePrice, setSalePrice] = useState('');
   const [costPrice, setCostPrice] = useState('');
   const [threshold, setThreshold] = useState('3');
+  const [openingQty, setOpeningQty] = useState('0');
 
   const [editTarget, setEditTarget] = useState<Product | null>(null);
   const [editName, setEditName] = useState('');
@@ -53,6 +54,8 @@ export const InventoryView: React.FC = () => {
   const stockValue = products.reduce((s, p) => s + p.stock * p.costPrice, 0);
 
   const admin = currentUser?.role === 'ADMIN';
+  // Creating a new product is the cashier's job too; editing an existing one and stock adjustments stay admin-only.
+  const canAddProduct = admin || currentUser?.role === 'CASHIER';
   const actor = { userId: currentUser?.id ?? 'unknown', name: currentUser?.displayName ?? 'غير محدد', role: currentUser?.role ?? ('EMPLOYEE' as const) };
 
   const openAction = (type: StockMovementType, product: Product) => {
@@ -68,9 +71,9 @@ export const InventoryView: React.FC = () => {
   const submitProduct = (e: React.FormEvent) => {
     e.preventDefault();
     try {
-      productService.addProduct(currentUser, name, Number(salePrice), Number(costPrice || 0), Number(threshold || 0));
+      productService.addProduct(currentUser, name, Number(salePrice), Number(costPrice || 0), Number(threshold || 0), Number(openingQty || 0));
       setIsAddOpen(false);
-      setName(''); setSalePrice(''); setCostPrice(''); setThreshold('3'); setError('');
+      setName(''); setSalePrice(''); setCostPrice(''); setThreshold('3'); setOpeningQty('0'); setError('');
       refreshDb();
     } catch (err) {
       setError((err as Error).message);
@@ -154,7 +157,7 @@ export const InventoryView: React.FC = () => {
             {cashierOn ? 'إدارة الأصناف والكميات. البيع من شاشة الفاتورة، وتسجيل الشراء من صفحة المشتريات.' : 'البيع يقلل الكمية والشراء يزودها. المبالغ تتحرك في نفس درج المحل وتظهر في التقارير كبنود منفصلة.'}
           </p>
         </div>
-        {admin && (
+        {canAddProduct && (
           <Button size="sm" onClick={() => { setIsAddOpen(true); setError(''); }}>
             <Plus className="w-4 h-4 ml-1.5" />
             <span>منتج جديد</span>
@@ -325,8 +328,13 @@ export const InventoryView: React.FC = () => {
               <div><label className="block text-slate-300 font-bold mb-1">سعر الشراء</label>
                 <input type="number" min="0" value={costPrice} onChange={e => setCostPrice(e.target.value)} className={inputCls} /></div>
             </div>
-            <div><label className="block text-slate-300 font-bold mb-1">تنبيه عند وصول الكمية إلى</label>
-              <input type="number" min="0" value={threshold} onChange={e => setThreshold(e.target.value)} className={inputCls} /></div>
+            <div className="grid grid-cols-2 gap-3">
+              <div><label className="block text-slate-300 font-bold mb-1">الكمية الموجودة الآن</label>
+                <input type="number" min="0" step="1" value={openingQty} onChange={e => setOpeningQty(e.target.value)} className={inputCls} />
+                <p className="text-[11px] text-slate-500 mt-1">هي نفس كمية المخزون اللي البيع بيخصم منها والمرتجع بيرجّعها.</p></div>
+              <div><label className="block text-slate-300 font-bold mb-1">تنبيه عند وصول الكمية إلى</label>
+                <input type="number" min="0" value={threshold} onChange={e => setThreshold(e.target.value)} className={inputCls} /></div>
+            </div>
             {error && <p className="text-red-400">{error}</p>}
             <Button type="submit" className="w-full">حفظ المنتج</Button>
           </form>
