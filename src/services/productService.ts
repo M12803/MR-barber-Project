@@ -3,8 +3,8 @@ import { dbStorage } from '../lib/db/storage';
 import { DatabaseSchema, Product, StockMovement, StockMovementType, UserRole } from '../types';
 import { generateId, isToday } from '../lib/utils';
 import { trashService, writeAudit } from './trashService';
-import { requireAdmin } from '../lib/permissions';
-import { requireStockDesk } from './modeGuard';
+import { requireAdmin, requireCashierDesk } from '../lib/permissions';
+import { requireCashierRoleOpen, requireStockDesk } from './modeGuard';
 
 interface Actor {
   userId: string;
@@ -140,11 +140,23 @@ export const productService = {
     return this.getMovements().filter(m => isToday(m.createdAt));
   },
 
-  addProduct(role: { role?: UserRole } | null | undefined, name: string, salePrice: number, costPrice: number, lowStockThreshold = 3): Product {
-    requireAdmin(role);
+  addProduct(
+    role: { role?: UserRole; id?: string; displayName?: string } | null | undefined,
+    name: string,
+    salePrice: number,
+    costPrice: number,
+    lowStockThreshold = 3,
+    openingStock = 0
+  ): Product {
+    // The cashier adds a new product too (same form); a barber cannot. Only the admin edits an existing one.
+    requireCashierDesk(role);
+    requireCashierRoleOpen(role);
     const clean = name.trim();
     if (!clean) throw new Error('اسم المنتج مطلوب');
     if (salePrice < 0 || costPrice < 0) throw new Error('السعر لا يمكن أن يكون سالباً');
+    if (!Number.isFinite(openingStock) || openingStock < 0 || !Number.isInteger(openingStock)) {
+      throw new Error('الكمية الافتتاحية لازم تكون عدداً صحيحاً صفر أو أكبر');
+    }
     const exists = this.getProducts().some(p => p.isActive && p.name.trim() === clean);
     if (exists) throw new Error('يوجد منتج بنفس الاسم بالفعل');
 
@@ -153,13 +165,34 @@ export const productService = {
       name: clean,
       salePrice,
       costPrice,
-      stock: 0,
+      // The quantity typed at creation IS the stock: one number, used by the inventory screen and the sale.
+      stock: openingStock,
       lowStockThreshold,
       isActive: true,
       createdAt: new Date().toISOString(),
     };
     dbStorage.updateDb(d => {
       d.products.push(product);
+      if (openingStock > 0) {
+        // Same ledger the sales and purchases write to, so the stock always reconciles.
+        if (!Array.isArray(d.stockMovements)) d.stockMovements = [];
+        const seq = maxSeq(d.stockMovements.map(m => m.movementNumber)) + 1;
+        d.stockMovements.unshift({
+          id: generateId('stk'),
+          movementNumber: `STK-${String(seq).padStart(4, '0')}`,
+          type: 'ADJUSTMENT',
+          productId: product.id,
+          productName: product.name,
+          quantity: openingStock,
+          signedQuantity: openingStock,
+          unitPrice: 0,
+          total: 0,
+          notes: 'رصيد افتتاحي عند إنشاء الصنف',
+          recordedByUserId: role?.id || '',
+          recordedByName: role?.displayName || '',
+          createdAt: new Date().toISOString(),
+        } as StockMovement);
+      }
     });
     return product;
   },
