@@ -31,6 +31,9 @@ export const SettingsView: React.FC = () => {
   const [shopSubtitle, setShopSubtitle] = useState(db.settings.shopSubtitle);
   const [phone, setPhone] = useState(db.settings.phone);
   const [saveSuccess, setSaveSuccess] = useState(false);
+  // Shop-wide staff percentage (settlement)
+  const [staffPercent, setStaffPercent] = useState(db.settings.staffCommissionPercent != null ? String(db.settings.staffCommissionPercent) : '');
+  const [staffPercentMsg, setStaffPercentMsg] = useState('');
 
   // Admin credentials
   const adminUser = db.users.find(u => u.role === 'ADMIN');
@@ -347,6 +350,42 @@ export const SettingsView: React.FC = () => {
                   حفظ البيانات
                 </Button>
               </div>
+            </form>
+
+            <form
+              onSubmit={e => {
+                e.preventDefault();
+                try {
+                  adminService.setStaffCommissionPercent(currentUser, staffPercent.trim() === '' ? null : Number(staffPercent));
+                  setStaffPercentMsg(staffPercent.trim() === '' ? 'تم مسح النسبة العامة' : 'تم حفظ النسبة العامة');
+                  refreshDb();
+                  setTimeout(() => setStaffPercentMsg(''), 4000);
+                } catch (err) {
+                  setStaffPercentMsg((err as Error).message);
+                }
+              }}
+              className="mt-6 pt-4 border-t border-dark-800 space-y-2 text-xs"
+            >
+              <label className="block text-slate-300 font-bold">
+                نسبة الموظفين العامة % (بتتطبق على أي موظف مفيش له نسبة خاصة)
+              </label>
+              <div className="flex gap-2 items-center">
+                <input
+                  type="number"
+                  min="0"
+                  max="100"
+                  step="any"
+                  value={staffPercent}
+                  onChange={e => setStaffPercent(e.target.value)}
+                  placeholder="مثال: 50"
+                  className="w-40 bg-dark-800 border border-dark-700 rounded-xl px-3 py-2 font-mono text-slate-100 focus:outline-none focus:border-gold-500/60"
+                />
+                <Button type="submit" variant="secondary">حفظ النسبة العامة</Button>
+                {staffPercentMsg && <span className="text-emerald-400 font-bold">{staffPercentMsg}</span>}
+              </div>
+              <p className="text-[11px] text-slate-500">
+                النسبة الخاصة للموظف (من صفحة الموظفين) بتغلب النسبة العامة. التصفية بتوريك النسبة اللي اتطبقت وجاية منين.
+              </p>
             </form>
           </div>
         </div>
