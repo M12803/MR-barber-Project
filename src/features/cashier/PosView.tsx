@@ -295,7 +295,7 @@ export const PosView: React.FC<{ mode?: 'service' | 'goods' }> = ({ mode = 'serv
                       )}
                     </td>
                     <td className="text-center">
-                      {isAdmin || (isCashier && l.kind === 'service') ? (
+                      {isAdmin || isCashier ? (
                         <input type="number" min="0" step="any" className="w-[84px] bg-dark-850 border border-dark-700 rounded-lg h-9 px-2 text-center font-mono text-sm text-slate-100" value={l.price} onChange={e => patch(l.key, { price: e.target.value, edited: true })} />
                       ) : (
                         <span className="font-mono text-slate-200 inline-flex items-center gap-1">{formatCurrency(Number(l.price), '')}<Lock className="w-3 h-3 text-slate-600" /></span>
