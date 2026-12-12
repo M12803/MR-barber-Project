@@ -75,7 +75,7 @@ export const SettlementSheet: React.FC<{ settlement: EmployeeSettlement; shopNam
       <div className="mt-4">
         <div className="font-black text-sm border-b border-black pb-1 mb-1">الحساب</div>
         <Line l={`إجمالي شغله في الشهر (${s.clientsCount} عميل)`} v={money(s.salesTotal)} />
-        <Line l={`نسبته (${s.commissionPercent}%)`} v={money(s.earnings)} />
+        <Line l={`نسبته (${s.commissionPercent}%)${s.commissionSource === 'EMPLOYEE' ? ' — من حسابه' : s.commissionSource === 'GLOBAL' ? ' — النسبة العامة' : s.commissionSource === 'TYPED' ? ' — مكتوبة في التصفية' : ''}`} v={money(s.earnings)} />
         <Line l="نصيب الصالون من شغله" v={money(ownerShare)} />
         <Line l="رصيد مرحّل من الشهر اللي قبله" v={money(s.openingCarry)} />
         {s.advances.length > 0 && (
