@@ -23,7 +23,8 @@ export interface InvoiceLine {
 /**
  * Record a whole invoice (services and/or goods) ALL-OR-NOTHING: every line is validated and built
  * first; if any line is invalid nothing is written, and when all are valid they are stored in one
- * single write. Admin or cashier. A cashier can never set a price: service and goods sold are at list price.
+ * single write. Admin or cashier. A cashier sells goods at list price; on a service he may raise the price
+ * above the listed one, never below it (only the admin can go lower).
  */
 export function checkoutInvoice(
   actor: Pick<User, 'id' | 'role' | 'displayName' | 'employeeId'> | null | undefined,
