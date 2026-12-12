@@ -47,7 +47,11 @@ export function buildSaleMovement(
   requireStockDesk(actor);
   const product = db.products.find(p => p.id === productId);
   if (!product) throw new Error('المنتج غير موجود');
-  if (actor.role !== 'ADMIN' && unitPrice !== product.salePrice) throw new Error('السعر يحدده الأدمن فقط');
+  if (actor.role !== 'ADMIN' && unitPrice !== product.salePrice) {
+    // The cashier may charge more than the shelf price, never less (no discounts); a barber may not change it.
+    if (actor.role !== 'CASHIER') throw new Error('السعر يحدده الأدمن فقط');
+    if (unitPrice < product.salePrice) throw new Error('الكاشير يقدر يزوّد السعر عن المسجل بس. التقليل للأدمن فقط');
+  }
   if (!product.isActive) throw new Error('هذا المنتج متوقف');
   if (product.stock - pendingQty - quantity < 0) {
     throw new Error(`الكمية المتاحة من (${product.name}) هي ${product.stock - pendingQty} فقط`);
